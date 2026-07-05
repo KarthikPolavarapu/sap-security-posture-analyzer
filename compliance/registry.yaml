@@ -1,0 +1,26 @@
+# Compliance framework registry — master list of recognized frameworks.
+# Rule YAML references framework IDs from this list.
+
+- id: NIST_CSF_2.0
+  name: "NIST Cybersecurity Framework"
+  version: "2.0"
+  catalog_file: nist_csf_2.0.yaml
+  enabled: true
+
+- id: ISO_27001_2022
+  name: "ISO/IEC 27001:2022"
+  version: "2022"
+  catalog_file: iso_27001_2022.yaml
+  enabled: true
+
+- id: SOX_ITGC
+  name: "SOX IT General Controls"
+  version: "2024-baseline"
+  catalog_file: sox_itgc.yaml
+  enabled: true
+
+- id: COBIT_2019
+  name: "COBIT 2019"
+  version: "2019"
+  catalog_file: cobit_2019.yaml
+  enabled: true

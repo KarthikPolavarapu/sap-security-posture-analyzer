@@ -1,0 +1,43 @@
+id: CFG-008
+version: 1.0.0
+enabled: true
+title: "RFC gateway security (gw/acl_mode) set to {current_value} (recommended: 1)"
+description: "RFC gateway access control is not configured. External systems can connect to SAP without restriction, enabling remote code execution attacks."
+severity: critical
+category: system_config
+subcategory: network_security
+applies_to: parameter
+
+required_tables: []
+
+params:
+  parameter_name: "gw/acl_mode"
+  operator: "=="
+  expected_value: "1"
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.config_detector
+  class: ParameterComplianceDetector
+
+finding_template:
+  title: "RFC gateway security (gw/acl_mode) set to {current_value} (recommended: 1)"
+  evidence_fields: [parameter_name, current_value, expected_value, operator]
+
+remediation:
+  summary: "Set gw/acl_mode = 1 to enable gateway ACL enforcement."
+  steps:
+    - "Set gw/acl_mode = 1 in RZ10"
+    - "Configure secinfo and reginfo files to whitelist allowed RFC connections"
+    - "Test connectivity with business-critical RFC destinations"
+  estimated_effort: high
+
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: PR.AA-05
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.8.16
+    relevance: primary
+
+tags: [system_config, network_security, critical]

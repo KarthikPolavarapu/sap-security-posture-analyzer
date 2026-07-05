@@ -1,0 +1,52 @@
+id: SOD-P2P-004
+version: 1.0.0
+enabled: true
+title: "SoD conflict: {user_id} can maintain vendors and process payments"
+description: "User can both create/modify vendors and process payments. This is the highest-risk P2P conflict — enables creation of fictitious vendors and payment to them."
+severity: critical
+category: sod
+subcategory: procure_to_pay
+applies_to: user
+
+required_tables: [AGR_USERS, AGR_TCODES]
+
+params:
+  side_a:
+    name: "Vendor Master Maintenance"
+    tcodes: ["XK01", "XK02", "FK01", "FK02", "MK01", "MK02"]
+  side_b:
+    name: "Payment Processing"
+    tcodes: ["F110", "F-53", "F-58", "FBZ1", "FBZ2"]
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.sod_detector
+  class: SoDTransactionConflictDetector
+
+finding_template:
+  title: "SoD: {user_id} can maintain vendors and process payments"
+  evidence_fields: [user_id, side_a_tcodes, side_b_tcodes, side_a_roles, side_b_roles, conflict_type]
+
+remediation:
+  summary: "Immediately separate vendor maintenance from payment processing for {user_id}."
+  steps:
+    - "This is a critical fraud risk — prioritize remediation"
+    - "Remove vendor maintenance or payment processing access"
+    - "Implement mandatory dual-approval workflow for vendor changes"
+  estimated_effort: high
+
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: PR.AA-05
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.5.3
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-06
+    relevance: primary
+  - framework: COBIT_2019
+    control_id: DSS06.03
+    relevance: primary
+
+tags: [sod, procure_to_pay, fraud_risk, critical]

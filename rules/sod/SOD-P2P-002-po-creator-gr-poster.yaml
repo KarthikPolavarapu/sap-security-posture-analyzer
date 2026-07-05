@@ -1,0 +1,46 @@
+id: SOD-P2P-002
+version: 1.0.0
+enabled: true
+title: "SoD conflict: {user_id} can create POs and post goods receipts"
+description: "User can both create purchase orders and post goods receipts. This allows fabricating both the order and its fulfillment."
+severity: high
+category: sod
+subcategory: procure_to_pay
+applies_to: user
+
+required_tables: [AGR_USERS, AGR_TCODES]
+
+params:
+  side_a:
+    name: "Purchase Order Creation"
+    tcodes: ["ME21N", "ME21", "ME22N", "ME22"]
+  side_b:
+    name: "Goods Receipt Posting"
+    tcodes: ["MIGO", "MB01", "MB0A", "MB1C"]
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.sod_detector
+  class: SoDTransactionConflictDetector
+
+finding_template:
+  title: "SoD: {user_id} can create POs and post goods receipts"
+  evidence_fields: [user_id, side_a_tcodes, side_b_tcodes, side_a_roles, side_b_roles, conflict_type]
+
+remediation:
+  summary: "Separate PO creation from goods receipt posting for {user_id}."
+  steps:
+    - "Review {user_id}'s business need for both functions"
+    - "Remove one side of the conflict"
+    - "Consider implementing a compensating control"
+  estimated_effort: medium
+
+compliance:
+  - framework: ISO_27001_2022
+    control_id: A.5.3
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-06
+    relevance: primary
+
+tags: [sod, procure_to_pay]

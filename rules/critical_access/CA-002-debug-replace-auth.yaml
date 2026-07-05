@@ -1,0 +1,56 @@
+id: CA-002
+version: 1.0.0
+enabled: true
+title: "Role {role_name} has debug/replace authorization (S_DEVELOP)"
+description: "Role contains S_DEVELOP authorization with change activity. This allows modifying ABAP code and debugging with replace — a significant integrity risk."
+severity: critical
+category: critical_access
+subcategory: critical_authorization
+applies_to: role
+
+required_tables: [AGR_1251]
+
+params:
+  critical_auth_objects:
+    - object: S_DEVELOP
+      field: ACTVT
+      values: ["02", "01"]
+      description: "ABAP Development — Create/Change"
+    - object: S_TABU_DIS
+      field: DICBERCLS
+      values: ["*", "&NC&"]
+      description: "Table Access — Unrestricted"
+    - object: S_BTCH_ADM
+      field: BTCADMIN
+      values: ["Y"]
+      description: "Batch Job Administration"
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.critical_access_detector
+  class: CriticalAuthObjectDetector
+
+finding_template:
+  title: "Role {role_name} has critical authorization: {auth_description}"
+  evidence_fields: [role_name, auth_object, auth_field, auth_value, auth_description]
+
+remediation:
+  summary: "Review and restrict {auth_object} in role {role_name}."
+  steps:
+    - "Review whether role {role_name} genuinely requires {auth_description}"
+    - "Restrict authorization values to minimum required"
+    - "Consider splitting role to separate critical authorizations"
+  estimated_effort: high
+
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: PR.AA-05
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.8.4
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-02
+    relevance: primary
+
+tags: [critical_access, authorization_object, development, debug]

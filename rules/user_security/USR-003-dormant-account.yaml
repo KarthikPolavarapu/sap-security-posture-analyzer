@@ -1,0 +1,49 @@
+id: USR-003
+version: 1.0.0
+enabled: true
+title: "Dormant active account {user_id}"
+description: "Active user account has not logged in for an extended period. Dormant accounts increase attack surface as they may have stale credentials and unreviewed access."
+severity: medium
+category: user_security
+subcategory: dormant_account
+applies_to: user
+
+required_tables: [USR02]
+
+params:
+  dormancy_days: 90
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.user_detectors
+  class: DormantAccountDetector
+  config:
+    dormancy_days: 90
+
+finding_template:
+  title: "Dormant account {user_id} — {days_idle} days since last login"
+  evidence_fields: [user_id, client, account_type, user_group, lock_status, last_login, days_idle]
+
+remediation:
+  summary: "Lock or disable {user_id} — inactive for {days_idle} days."
+  steps:
+    - "Confirm {user_id} is no longer needed"
+    - "Lock the account via SU01 or SU10"
+    - "Implement automated dormant account review"
+  estimated_effort: low
+
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: PR.AA-01
+    relevance: supporting
+  - framework: ISO_27001_2022
+    control_id: A.5.18
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-03
+    relevance: primary
+  - framework: COBIT_2019
+    control_id: DSS05.04
+    relevance: supporting
+
+tags: [dormant_account, access_review]

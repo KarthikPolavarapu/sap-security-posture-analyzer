@@ -1,0 +1,45 @@
+id: CFG-002
+version: 1.0.0
+enabled: true
+title: "Failed login lockout not configured properly"
+description: "The login/fails_to_session_end and login/fails_to_user_lock parameters control account lockout after failed logins. Recommended: lock after 5 or fewer attempts."
+severity: high
+category: system_config
+subcategory: password_policy
+applies_to: parameter
+
+required_tables: []
+
+params:
+  parameter_name: "login/fails_to_user_lock"
+  operator: "<="
+  expected_value: "5"
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.config_detector
+  class: ParameterComplianceDetector
+
+finding_template:
+  title: "Failed login lockout set to {current_value} (recommended: <= {expected_value})"
+  evidence_fields: [parameter_name, current_value, expected_value, default_value]
+
+remediation:
+  summary: "Set login/fails_to_user_lock to 5 or lower."
+  steps:
+    - "In RZ10, set login/fails_to_user_lock = 5"
+    - "Also verify login/fails_to_session_end = 3"
+  estimated_effort: low
+
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: PR.AA-03
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.8.5
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-07
+    relevance: primary
+
+tags: [system_config, password_policy, lockout]

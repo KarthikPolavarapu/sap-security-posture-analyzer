@@ -1,0 +1,62 @@
+id: CA-001
+version: 1.0.0
+enabled: true
+title: "User {user_id} has access to critical transaction {tcode}"
+description: "User has access to a critical transaction code that provides powerful system capabilities. Access should be restricted to authorized personnel only."
+severity: high
+category: critical_access
+subcategory: critical_transaction
+applies_to: user
+
+required_tables: [AGR_USERS, AGR_TCODES, USR02]
+
+params:
+  critical_tcodes:
+    SE38: "ABAP Program Execution"
+    SA38: "ABAP Program Execution"
+    SM49: "External OS Commands"
+    SM59: "RFC Destinations"
+    SE16: "Direct Table Access"
+    SE16N: "Direct Table Access (New)"
+    SU01: "User Administration"
+    PFCG: "Role Administration"
+    STMS: "Transport Management"
+    SE09: "Transport Organizer"
+    SM19: "Security Audit Log Config"
+    SM21: "System Log"
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.critical_access_detector
+  class: CriticalTransactionDetector
+
+finding_template:
+  title: "User {user_id} has access to critical transaction {tcode}"
+  description_override: >
+    User {user_id} has access to {tcode} ({tcode_description}) via role {role_name}.
+    This transaction provides powerful system capabilities.
+  evidence_fields: [user_id, tcode, tcode_description, role_name, account_type, user_group]
+
+remediation:
+  summary: "Review whether {user_id} requires access to {tcode}."
+  steps:
+    - "Validate business need for {user_id} to have {tcode}"
+    - "Remove from role if not required"
+    - "Document justification if access is retained"
+  estimated_effort: medium
+
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: PR.AA-05
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.8.3
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-02
+    relevance: primary
+  - framework: COBIT_2019
+    control_id: DSS05.04
+    relevance: primary
+
+tags: [critical_access, privileged_transaction]

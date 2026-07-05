@@ -1,0 +1,96 @@
+framework:
+  id: COBIT_2019
+  name: "COBIT 2019"
+  version: "2019"
+  published_at: 2018-11-01
+  source_url: "https://www.isaca.org/resources/cobit"
+  description: >
+    COBIT 2019 is a governance and management framework for enterprise IT.
+    Relevant to internal audit and IT governance audiences.
+
+groups:
+  - id: APO
+    name: "Align, Plan and Organize"
+  - id: BAI
+    name: "Build, Acquire and Implement"
+  - id: DSS
+    name: "Deliver, Service and Support"
+  - id: MEA
+    name: "Monitor, Evaluate and Assess"
+
+controls:
+  # APO
+  - id: APO13.01
+    group: APO
+    category: "Manage Security"
+    name: "Establish and maintain an ISMS"
+    applicability: not_applicable_to_sap
+
+  - id: APO13.02
+    group: APO
+    category: "Manage Security"
+    name: "Define and manage an information security risk treatment plan"
+    applicability: applicable
+
+  # DSS — Manage Security Services
+  - id: DSS05.01
+    group: DSS
+    category: "Manage Security Services"
+    name: "Protect against malware"
+    applicability: not_applicable_to_sap
+
+  - id: DSS05.02
+    group: DSS
+    category: "Manage Security Services"
+    name: "Manage network and connectivity security"
+    applicability: applicable
+
+  - id: DSS05.03
+    group: DSS
+    category: "Manage Security Services"
+    name: "Manage endpoint security"
+    applicability: not_applicable_to_sap
+
+  - id: DSS05.04
+    group: DSS
+    category: "Manage Security Services"
+    name: "Manage user identity and logical access"
+    applicability: applicable
+
+  - id: DSS05.05
+    group: DSS
+    category: "Manage Security Services"
+    name: "Manage physical access to IT assets"
+    applicability: not_applicable_to_sap
+
+  - id: DSS05.06
+    group: DSS
+    category: "Manage Security Services"
+    name: "Manage sensitive documents and output devices"
+    applicability: applicable
+
+  - id: DSS05.07
+    group: DSS
+    category: "Manage Security Services"
+    name: "Monitor the infrastructure for security-related events"
+    applicability: applicable
+
+  # DSS — Manage Service Requests and Incidents
+  - id: DSS06.03
+    group: DSS
+    category: "Manage Business Process Controls"
+    name: "Manage roles, responsibilities, access privileges and levels of authority"
+    applicability: applicable
+
+  - id: DSS06.06
+    group: DSS
+    category: "Manage Business Process Controls"
+    name: "Secure information assets"
+    applicability: applicable
+
+  # MEA
+  - id: MEA02.01
+    group: MEA
+    category: "Managed System of Internal Control"
+    name: "Monitor internal controls"
+    applicability: applicable

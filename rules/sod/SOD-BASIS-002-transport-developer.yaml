@@ -1,0 +1,49 @@
+id: SOD-BASIS-002
+version: 1.0.0
+enabled: true
+title: "SoD conflict: {user_id} can manage transports and develop ABAP code"
+description: "User can both manage transport requests and develop ABAP programs. This allows a developer to promote their own code to production without independent review."
+severity: critical
+category: sod
+subcategory: basis
+applies_to: user
+
+required_tables: [AGR_USERS, AGR_TCODES]
+
+params:
+  side_a:
+    name: "Transport Administration"
+    tcodes: ["SE09", "SE10", "STMS", "SCC1"]
+  side_b:
+    name: "ABAP Development"
+    tcodes: ["SE38", "SE80", "SE37", "SE24", "SE11"]
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.sod_detector
+  class: SoDTransactionConflictDetector
+
+finding_template:
+  title: "SoD: {user_id} can manage transports and develop ABAP code"
+  evidence_fields: [user_id, side_a_tcodes, side_b_tcodes, side_a_roles, side_b_roles, conflict_type]
+
+remediation:
+  summary: "Separate transport management from development for {user_id}. Developers must not promote their own code."
+  steps:
+    - "Remove transport release/import access from developers"
+    - "Assign transport management to a dedicated Basis team"
+    - "Enforce peer review before transport release"
+  estimated_effort: medium
+
+compliance:
+  - framework: SOX_ITGC
+    control_id: ITGC-CC-02
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.8.4
+    relevance: primary
+  - framework: NIST_CSF_2.0
+    control_id: PR.DS-01
+    relevance: supporting
+
+tags: [sod, basis, change_management]

@@ -1,0 +1,55 @@
+id: SOD-P2P-001
+version: 1.0.0
+enabled: true
+title: "SoD conflict: {user_id} can create PRs and approve POs"
+description: "User can both create purchase requisitions and approve purchase orders. This procure-to-pay conflict allows a single person to initiate and approve purchasing — a classic fraud vector."
+severity: high
+category: sod
+subcategory: procure_to_pay
+applies_to: user
+
+required_tables: [AGR_USERS, AGR_TCODES]
+
+params:
+  side_a:
+    name: "Purchase Requisition Creation"
+    tcodes: ["ME51N", "ME51", "ME52N", "ME52"]
+  side_b:
+    name: "Purchase Order Approval"
+    tcodes: ["ME29N", "ME28", "ME35K"]
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.sod_detector
+  class: SoDTransactionConflictDetector
+
+finding_template:
+  title: "SoD: {user_id} can create PRs and approve POs"
+  description_override: >
+    User {user_id} has access to both purchase requisition creation
+    ({side_a_tcodes}) and purchase order approval ({side_b_tcodes}).
+  evidence_fields: [user_id, side_a_tcodes, side_b_tcodes, side_a_roles, side_b_roles, conflict_type]
+
+remediation:
+  summary: "Remove conflicting access from {user_id}. Separate PR creation from PO approval."
+  steps:
+    - "Review {user_id}'s business need for both functions"
+    - "Remove one side of the conflict by adjusting role assignments"
+    - "If both are needed, implement a compensating control (workflow approval)"
+  estimated_effort: medium
+
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: PR.AA-05
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.5.3
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-06
+    relevance: primary
+  - framework: COBIT_2019
+    control_id: DSS06.03
+    relevance: primary
+
+tags: [sod, procure_to_pay, purchasing]

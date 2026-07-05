@@ -1,0 +1,41 @@
+id: RD-002
+version: 1.0.0
+enabled: true
+title: "Role {role_name} assigned to {user_count} users"
+description: "Role is assigned to more users than the configured threshold. Widely-shared roles often contain broad permissions and are difficult to maintain."
+severity: low
+category: role_design
+subcategory: over_shared
+applies_to: role
+
+required_tables: [AGR_USERS]
+
+params:
+  max_users: 50
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.role_detector
+  class: OverSharedRoleDetector
+
+finding_template:
+  title: "Role {role_name} assigned to {user_count} users (threshold: {threshold})"
+  evidence_fields: [role_name, user_count, threshold]
+
+remediation:
+  summary: "Review {role_name} for overly broad permissions."
+  steps:
+    - "Assess whether all {user_count} users need identical access"
+    - "Consider creating role variants for different user groups"
+    - "Review role contents for least-privilege compliance"
+  estimated_effort: medium
+
+compliance:
+  - framework: ISO_27001_2022
+    control_id: A.5.15
+    relevance: supporting
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-04
+    relevance: supporting
+
+tags: [role_design, over_shared]

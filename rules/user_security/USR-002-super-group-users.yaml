@@ -1,0 +1,46 @@
+id: USR-002
+version: 1.0.0
+enabled: true
+title: "User {user_id} has SUPER user group"
+description: "Active user assigned to SUPER user group. SUPER typically grants unrestricted access and should only be used for emergency/break-glass accounts."
+severity: high
+category: user_security
+subcategory: privileged_account
+applies_to: user
+
+required_tables: [USR02]
+
+detection:
+  type: declarative
+  source: users
+  expression: |
+    entity.user_group == "SUPER"
+    AND entity.lock_status == "UNLOCKED"
+
+finding_template:
+  title: "User {user_id} has SUPER user group"
+  evidence_fields: [user_id, client, account_type, user_group, lock_status, last_login, created_by, created_at]
+
+remediation:
+  summary: "Review {user_id} SUPER group membership. Reassign to an appropriate restricted group."
+  steps:
+    - "Review whether {user_id} requires SUPER group access"
+    - "In SU01, change user group to appropriate restricted group"
+    - "Document justification if SUPER access is retained"
+  estimated_effort: medium
+
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: PR.AA-05
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.8.2
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-02
+    relevance: primary
+  - framework: COBIT_2019
+    control_id: DSS05.04
+    relevance: primary
+
+tags: [super_user, privileged_access]

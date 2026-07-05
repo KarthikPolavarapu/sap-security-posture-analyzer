@@ -1,0 +1,27 @@
+# Categories registry — validated at startup.
+# Adding a new security domain is a registry entry, not a code change.
+
+- id: user_security
+  display_name: "User Security"
+  description: "Authentication, account lifecycle, and privilege risks"
+  sort_order: 10
+
+- id: sod
+  display_name: "Segregation of Duties"
+  description: "Conflicting access that violates separation of duties"
+  sort_order: 20
+
+- id: critical_access
+  display_name: "Critical Access"
+  description: "Users with access to sensitive transactions or authorization objects"
+  sort_order: 30
+
+- id: role_design
+  display_name: "Role Design"
+  description: "Role structure, over-provisioning, and design hygiene"
+  sort_order: 40
+
+- id: system_config
+  display_name: "System Configuration"
+  description: "System profile parameters and security settings"
+  sort_order: 50

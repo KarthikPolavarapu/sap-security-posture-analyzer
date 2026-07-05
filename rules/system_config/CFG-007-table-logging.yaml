@@ -1,0 +1,42 @@
+id: CFG-007
+version: 1.0.0
+enabled: true
+title: "Table logging is {current_value} (recommended: enabled)"
+description: "Table logging is not enabled. Changes to critical tables (user master, configuration) are not tracked, making forensic investigation impossible."
+severity: high
+category: system_config
+subcategory: audit_logging
+applies_to: parameter
+
+required_tables: []
+
+params:
+  parameter_name: "rec/client"
+  operator: "!="
+  expected_value: "OFF"
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.config_detector
+  class: ParameterComplianceDetector
+
+finding_template:
+  title: "Table logging is {current_value} (recommended: enabled)"
+  evidence_fields: [parameter_name, current_value, expected_value, operator]
+
+remediation:
+  summary: "Enable table logging by setting rec/client to the appropriate client number."
+  steps:
+    - "Set rec/client = ALL or specific client (e.g. 900) in RZ10"
+    - "Enable logging on critical tables via SE13"
+  estimated_effort: medium
+
+compliance:
+  - framework: SOX_ITGC
+    control_id: ITGC-CO-01
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.8.15
+    relevance: supporting
+
+tags: [system_config, audit_logging]

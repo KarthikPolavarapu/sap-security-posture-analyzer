@@ -1,0 +1,44 @@
+id: RD-001
+version: 1.0.0
+enabled: true
+title: "Role {role_name} has excessive transactions"
+description: "Role has more than the configured threshold of transaction codes. Over-provisioned roles violate least-privilege and make SoD analysis harder."
+severity: medium
+category: role_design
+subcategory: over_provisioning
+applies_to: role
+
+required_tables: [AGR_TCODES]
+
+params:
+  max_tcodes: 100
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.role_detector
+  class: ExcessiveTransactionsDetector
+
+finding_template:
+  title: "Role {role_name} has {tcode_count} transactions (threshold: {threshold})"
+  evidence_fields: [role_name, tcode_count, threshold, sample_tcodes]
+
+remediation:
+  summary: "Split {role_name} into smaller, focused roles."
+  steps:
+    - "Analyze which transactions are actually used"
+    - "Group transactions by business function"
+    - "Create focused sub-roles and reassign users"
+  estimated_effort: high
+
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: PR.AA-05
+    relevance: supporting
+  - framework: ISO_27001_2022
+    control_id: A.5.15
+    relevance: supporting
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-04
+    relevance: supporting
+
+tags: [role_design, over_provisioned, least_privilege]

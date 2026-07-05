@@ -1,0 +1,70 @@
+{
+  "_comment": "SAP System Profile Parameters \u2014 exported for security review",
+  "parameters": {
+    "login/min_password_lng": {
+      "current_value": "6",
+      "default_value": "8",
+      "profile_source": "DEFAULT.PFL"
+    },
+    "login/fails_to_user_lock": {
+      "current_value": "10",
+      "default_value": "5",
+      "profile_source": "DEFAULT.PFL"
+    },
+    "login/password_expiration_time": {
+      "current_value": "180",
+      "default_value": "90",
+      "profile_source": "DEFAULT.PFL"
+    },
+    "login/min_password_digits": {
+      "current_value": "0",
+      "default_value": "1",
+      "profile_source": "DEFAULT.PFL"
+    },
+    "rdisp/gui_auto_logout": {
+      "current_value": "3600",
+      "default_value": "900",
+      "profile_source": "DEFAULT.PFL"
+    },
+    "rsau/enable": {
+      "current_value": "0",
+      "default_value": "1",
+      "profile_source": "DEFAULT.PFL"
+    },
+    "rec/client": {
+      "current_value": "OFF",
+      "default_value": "ALL",
+      "profile_source": "DEFAULT.PFL"
+    },
+    "gw/acl_mode": {
+      "current_value": "0",
+      "default_value": "1",
+      "profile_source": "DEFAULT.PFL"
+    },
+    "login/min_password_letters": {
+      "current_value": "1",
+      "default_value": "1",
+      "profile_source": "DEFAULT.PFL"
+    },
+    "login/min_password_specials": {
+      "current_value": "1",
+      "default_value": "0",
+      "profile_source": "DEFAULT.PFL"
+    },
+    "login/password_max_idle_initial": {
+      "current_value": "14",
+      "default_value": "0",
+      "profile_source": "DEFAULT.PFL"
+    },
+    "rdisp/max_wprun_time": {
+      "current_value": "600",
+      "default_value": "600",
+      "profile_source": "DEFAULT.PFL"
+    },
+    "login/password_history_size": {
+      "current_value": "5",
+      "default_value": "5",
+      "profile_source": "DEFAULT.PFL"
+    }
+  }
+}

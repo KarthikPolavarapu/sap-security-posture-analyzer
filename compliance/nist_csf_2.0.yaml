@@ -1,0 +1,172 @@
+framework:
+  id: NIST_CSF_2.0
+  name: "NIST Cybersecurity Framework"
+  version: "2.0"
+  published_at: 2024-02-26
+  source_url: "https://www.nist.gov/cyberframework"
+  description: >
+    The NIST Cybersecurity Framework provides voluntary guidance for
+    managing cybersecurity risk. Version 2.0 adds the Govern function.
+
+groups:
+  - id: GOVERN
+    name: "Govern"
+  - id: IDENTIFY
+    name: "Identify"
+  - id: PROTECT
+    name: "Protect"
+  - id: DETECT
+    name: "Detect"
+  - id: RESPOND
+    name: "Respond"
+  - id: RECOVER
+    name: "Recover"
+
+controls:
+  # GOVERN
+  - id: GV.OC-01
+    group: GOVERN
+    category: "Organizational Context"
+    name: "Organizational mission is understood"
+    applicability: not_applicable_to_sap
+
+  - id: GV.RM-01
+    group: GOVERN
+    category: "Risk Management Strategy"
+    name: "Risk management objectives are established"
+    applicability: applicable
+
+  - id: GV.RR-01
+    group: GOVERN
+    category: "Roles, Responsibilities, and Authorities"
+    name: "Organizational leadership establishes cybersecurity roles"
+    applicability: not_applicable_to_sap
+
+  # IDENTIFY
+  - id: ID.AM-01
+    group: IDENTIFY
+    category: "Asset Management"
+    name: "Inventories of hardware managed by the organization are maintained"
+    applicability: not_applicable_to_sap
+
+  - id: ID.AM-02
+    group: IDENTIFY
+    category: "Asset Management"
+    name: "Inventories of software, services, and systems managed by the organization are maintained"
+    applicability: applicable
+
+  - id: ID.RA-01
+    group: IDENTIFY
+    category: "Risk Assessment"
+    name: "Vulnerabilities in assets are identified, validated, and recorded"
+    applicability: applicable
+
+  # PROTECT — Access Control
+  - id: PR.AA-01
+    group: PROTECT
+    category: "Identity Management, Authentication, and Access Control"
+    name: "Identities and credentials for authorized users, services, and hardware are managed"
+    applicability: applicable
+
+  - id: PR.AA-02
+    group: PROTECT
+    category: "Identity Management, Authentication, and Access Control"
+    name: "Identities are proofed and bound to credentials based on the context of interactions"
+    applicability: applicable
+
+  - id: PR.AA-03
+    group: PROTECT
+    category: "Identity Management, Authentication, and Access Control"
+    name: "Users, services, and hardware are authenticated"
+    applicability: applicable
+
+  - id: PR.AA-04
+    group: PROTECT
+    category: "Identity Management, Authentication, and Access Control"
+    name: "Identity assertions are protected, conveyed, and verified"
+    applicability: applicable
+
+  - id: PR.AA-05
+    group: PROTECT
+    category: "Identity Management, Authentication, and Access Control"
+    name: "Access permissions, entitlements, and authorizations are defined and managed"
+    applicability: applicable
+
+  - id: PR.AA-06
+    group: PROTECT
+    category: "Identity Management, Authentication, and Access Control"
+    name: "Physical access to assets is managed, monitored, and enforced"
+    applicability: not_applicable_to_sap
+
+  # PROTECT — Awareness and Training
+  - id: PR.AT-01
+    group: PROTECT
+    category: "Awareness and Training"
+    name: "Personnel are provided awareness and training"
+    applicability: not_applicable_to_sap
+
+  # PROTECT — Data Security
+  - id: PR.DS-01
+    group: PROTECT
+    category: "Data Security"
+    name: "Data-at-rest is protected"
+    applicability: applicable
+
+  - id: PR.DS-02
+    group: PROTECT
+    category: "Data Security"
+    name: "Data-in-transit is protected"
+    applicability: applicable
+
+  # PROTECT — Platform Security
+  - id: PR.PS-01
+    group: PROTECT
+    category: "Platform Security"
+    name: "Configuration management practices are established and applied"
+    applicability: applicable
+
+  # PROTECT — Technology Infrastructure Resilience
+  - id: PR.IR-01
+    group: PROTECT
+    category: "Technology Infrastructure Resilience"
+    name: "Networks and environments are protected from unauthorized logical access"
+    applicability: applicable
+
+  # DETECT
+  - id: DE.CM-01
+    group: DETECT
+    category: "Continuous Monitoring"
+    name: "Networks and network services are monitored to find potentially adverse events"
+    applicability: applicable
+
+  - id: DE.CM-03
+    group: DETECT
+    category: "Continuous Monitoring"
+    name: "Computing hardware and software, runtime environments, and their data are monitored"
+    applicability: applicable
+
+  - id: DE.CM-06
+    group: DETECT
+    category: "Continuous Monitoring"
+    name: "External service provider activities and services are monitored"
+    applicability: applicable
+
+  - id: DE.AE-02
+    group: DETECT
+    category: "Adverse Event Analysis"
+    name: "Potentially adverse events are analyzed to better understand associated activities"
+    applicability: applicable
+
+  # RESPOND
+  - id: RS.MA-01
+    group: RESPOND
+    category: "Incident Management"
+    name: "The incident response plan is executed in coordination with relevant third parties"
+    applicability: not_applicable_to_sap
+
+  # RECOVER
+  - id: RC.RP-01
+    group: RECOVER
+    category: "Incident Recovery Plan Execution"
+    name: "The recovery portion of the incident response plan is executed"
+    applicability: not_applicable_to_sap

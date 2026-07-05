@@ -1,0 +1,78 @@
+framework:
+  id: SOX_ITGC
+  name: "SOX IT General Controls"
+  version: "2024-baseline"
+  published_at: 2024-01-01
+  source_url: "https://www.sarbanes-oxley-101.com/sarbanes-oxley-compliance.htm"
+  description: >
+    SOX ITGC controls focus on access to programs and data, program changes,
+    program development, and computer operations. Critical for US public companies.
+
+controls:
+  # Access to Programs and Data
+  - id: ITGC-AC-01
+    category: "Access to Programs and Data"
+    name: "Logical access security policies and procedures"
+    applicability: applicable
+
+  - id: ITGC-AC-02
+    category: "Access to Programs and Data"
+    name: "Privileged account management"
+    applicability: applicable
+
+  - id: ITGC-AC-03
+    category: "Access to Programs and Data"
+    name: "User access provisioning and deprovisioning"
+    applicability: applicable
+
+  - id: ITGC-AC-04
+    category: "Access to Programs and Data"
+    name: "User access reviews"
+    applicability: applicable
+
+  - id: ITGC-AC-05
+    category: "Access to Programs and Data"
+    name: "Authentication controls"
+    applicability: applicable
+
+  - id: ITGC-AC-06
+    category: "Access to Programs and Data"
+    name: "Segregation of duties"
+    applicability: applicable
+
+  - id: ITGC-AC-07
+    category: "Access to Programs and Data"
+    name: "Password policy enforcement"
+    applicability: applicable
+
+  # Program Changes
+  - id: ITGC-CC-01
+    category: "Program Changes"
+    name: "Change management procedures"
+    applicability: applicable
+
+  - id: ITGC-CC-02
+    category: "Program Changes"
+    name: "Separation of development and production"
+    applicability: applicable
+
+  - id: ITGC-CC-03
+    category: "Program Changes"
+    name: "Transport management controls"
+    applicability: applicable
+
+  # Computer Operations
+  - id: ITGC-CO-01
+    category: "Computer Operations"
+    name: "Job scheduling and monitoring"
+    applicability: applicable
+
+  - id: ITGC-CO-02
+    category: "Computer Operations"
+    name: "Backup and recovery"
+    applicability: not_applicable_to_sap
+
+  - id: ITGC-CO-03
+    category: "Computer Operations"
+    name: "Incident management"
+    applicability: applicable

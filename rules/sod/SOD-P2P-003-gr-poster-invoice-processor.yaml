@@ -1,0 +1,46 @@
+id: SOD-P2P-003
+version: 1.0.0
+enabled: true
+title: "SoD conflict: {user_id} can post goods receipts and process invoices"
+description: "User can both post goods receipts and process invoices. This allows confirming receipt of goods and approving payment without independent verification."
+severity: high
+category: sod
+subcategory: procure_to_pay
+applies_to: user
+
+required_tables: [AGR_USERS, AGR_TCODES]
+
+params:
+  side_a:
+    name: "Goods Receipt Posting"
+    tcodes: ["MIGO", "MB01", "MB0A", "MB1C"]
+  side_b:
+    name: "Invoice Processing"
+    tcodes: ["MIRO", "MIR7", "MIR4", "FB60"]
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.sod_detector
+  class: SoDTransactionConflictDetector
+
+finding_template:
+  title: "SoD: {user_id} can post goods receipts and process invoices"
+  evidence_fields: [user_id, side_a_tcodes, side_b_tcodes, side_a_roles, side_b_roles, conflict_type]
+
+remediation:
+  summary: "Separate goods receipt posting from invoice processing for {user_id}."
+  steps:
+    - "Review {user_id}'s business need for both functions"
+    - "Remove one side of the conflict"
+    - "Implement 3-way match controls as compensating measure"
+  estimated_effort: medium
+
+compliance:
+  - framework: ISO_27001_2022
+    control_id: A.5.3
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-06
+    relevance: primary
+
+tags: [sod, procure_to_pay]

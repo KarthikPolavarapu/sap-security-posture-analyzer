@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.backends._legacy:_Backend"
+
+[project]
+name = "sap-security-analyzer"
+version = "1.0.0"
+description = "SAP Security Posture Analyzer — automated security assessment for SAP systems"
+requires-python = ">=3.10"
+dependencies = [
+    "openpyxl>=3.1.0",
+    "pandas>=2.0.0",
+    "pyyaml>=6.0",
+    "streamlit>=1.30.0",
+    "plotly>=5.18.0",
+    "weasyprint>=60.0",
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.27.0",
+    "python-multipart>=0.0.7",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-cov>=4.1.0",
+]
+
+[project.scripts]
+sap-analyzer = "sap_security_analyzer.cli:main"
+
+[project.entry-points."sap_security_analyzer.analyzers"]
+
+[tool.setuptools.packages.find]
+include = ["sap_security_analyzer*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

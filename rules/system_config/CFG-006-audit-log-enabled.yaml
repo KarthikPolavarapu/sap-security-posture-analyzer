@@ -1,0 +1,49 @@
+id: CFG-006
+version: 1.0.0
+enabled: true
+title: "Security audit log is {current_value} (recommended: enabled)"
+description: "Security audit log (SAL) is not enabled. Without audit logging, security incidents cannot be investigated and compliance evidence is unavailable."
+severity: critical
+category: system_config
+subcategory: audit_logging
+applies_to: parameter
+
+required_tables: []
+
+params:
+  parameter_name: "rsau/enable"
+  operator: "=="
+  expected_value: "1"
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.config_detector
+  class: ParameterComplianceDetector
+
+finding_template:
+  title: "Security audit log is {current_value} (recommended: enabled)"
+  evidence_fields: [parameter_name, current_value, expected_value, operator]
+
+remediation:
+  summary: "Enable the Security Audit Log by setting rsau/enable = 1."
+  steps:
+    - "Set rsau/enable = 1 in RZ10"
+    - "Configure audit log filters via SM19 for critical events"
+    - "Ensure sufficient disk space for audit logs"
+  estimated_effort: medium
+
+compliance:
+  - framework: SOX_ITGC
+    control_id: ITGC-CO-01
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.8.15
+    relevance: primary
+  - framework: NIST_CSF_2.0
+    control_id: DE.AE-02
+    relevance: primary
+  - framework: COBIT_2019
+    control_id: DSS05.07
+    relevance: primary
+
+tags: [system_config, audit_logging, critical]

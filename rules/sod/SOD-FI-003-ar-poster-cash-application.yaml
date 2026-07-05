@@ -1,0 +1,46 @@
+id: SOD-FI-003
+version: 1.0.0
+enabled: true
+title: "SoD conflict: {user_id} can post AR invoices and apply cash receipts"
+description: "User can both post accounts receivable invoices and apply incoming payments. This allows lapping fraud — diverting customer payments while concealing shortfalls."
+severity: high
+category: sod
+subcategory: finance
+applies_to: user
+
+required_tables: [AGR_USERS, AGR_TCODES]
+
+params:
+  side_a:
+    name: "AR Invoice Posting"
+    tcodes: ["FB70", "FB75", "F-22", "FV70", "VF01"]
+  side_b:
+    name: "Cash Application"
+    tcodes: ["F-28", "F-32", "FBCJ", "F-06", "F-51"]
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.sod_detector
+  class: SoDTransactionConflictDetector
+
+finding_template:
+  title: "SoD: {user_id} can post AR invoices and apply cash receipts"
+  evidence_fields: [user_id, side_a_tcodes, side_b_tcodes, side_a_roles, side_b_roles, conflict_type]
+
+remediation:
+  summary: "Separate AR posting from cash application for {user_id}."
+  steps:
+    - "Assign cash application to a dedicated team or role"
+    - "Remove AR posting access from users who apply payments"
+    - "Implement periodic reconciliation as a compensating control"
+  estimated_effort: medium
+
+compliance:
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-06
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.5.3
+    relevance: supporting
+
+tags: [sod, finance]

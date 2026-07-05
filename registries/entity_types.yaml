@@ -1,0 +1,30 @@
+# Entity types registry — validated at startup.
+# Each type has a corresponding model class and DataStore accessor.
+
+- id: user
+  model_class: sap_security_analyzer.model.entities.User
+  data_store_accessor: users
+
+- id: role
+  model_class: sap_security_analyzer.model.entities.Role
+  data_store_accessor: roles
+
+- id: composite_role
+  model_class: sap_security_analyzer.model.entities.Role
+  data_store_accessor: roles
+
+- id: transaction
+  model_class: sap_security_analyzer.model.entities.Transaction
+  data_store_accessor: transactions
+
+- id: auth_object
+  model_class: sap_security_analyzer.model.entities.Authorization
+  data_store_accessor: role_authorizations
+
+- id: parameter
+  model_class: sap_security_analyzer.model.entities.Parameter
+  data_store_accessor: parameters
+
+- id: system
+  model_class: null
+  data_store_accessor: null

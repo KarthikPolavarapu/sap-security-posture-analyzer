@@ -1,0 +1,42 @@
+id: CFG-005
+version: 1.0.0
+enabled: true
+title: "Session idle timeout set to {current_value} (recommended: <= 900 seconds)"
+description: "Session idle timeout is not configured or exceeds 15 minutes. Unattended sessions can be exploited by unauthorized users."
+severity: medium
+category: system_config
+subcategory: session_management
+applies_to: parameter
+
+required_tables: []
+
+params:
+  parameter_name: "rdisp/gui_auto_logout"
+  operator: "<="
+  expected_value: "900"
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.config_detector
+  class: ParameterComplianceDetector
+
+finding_template:
+  title: "Session idle timeout set to {current_value} (recommended: <= 900 seconds)"
+  evidence_fields: [parameter_name, current_value, expected_value, operator]
+
+remediation:
+  summary: "Set rdisp/gui_auto_logout to 900 (15 minutes) or lower."
+  steps:
+    - "Set rdisp/gui_auto_logout = 900 in RZ10"
+    - "Consider business impact for long-running transactions"
+  estimated_effort: low
+
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: PR.AA-04
+    relevance: supporting
+  - framework: ISO_27001_2022
+    control_id: A.8.5
+    relevance: primary
+
+tags: [system_config, session_management]

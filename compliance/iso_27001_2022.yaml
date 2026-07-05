@@ -1,0 +1,114 @@
+framework:
+  id: ISO_27001_2022
+  name: "ISO/IEC 27001:2022"
+  version: "2022"
+  published_at: 2022-10-25
+  source_url: "https://www.iso.org/standard/27001"
+  description: >
+    International standard for information security management systems.
+    Annex A controls cover organizational, people, physical, and technological controls.
+
+groups:
+  - id: A5
+    name: "Organizational Controls"
+  - id: A6
+    name: "People Controls"
+  - id: A7
+    name: "Physical Controls"
+  - id: A8
+    name: "Technological Controls"
+
+controls:
+  # A.5 — Organizational
+  - id: A.5.1
+    group: A5
+    category: "Organizational Controls"
+    name: "Policies for information security"
+    applicability: not_applicable_to_sap
+
+  - id: A.5.3
+    group: A5
+    category: "Organizational Controls"
+    name: "Segregation of duties"
+    applicability: applicable
+
+  - id: A.5.15
+    group: A5
+    category: "Organizational Controls"
+    name: "Access control"
+    applicability: applicable
+
+  - id: A.5.16
+    group: A5
+    category: "Organizational Controls"
+    name: "Identity management"
+    applicability: applicable
+
+  - id: A.5.17
+    group: A5
+    category: "Organizational Controls"
+    name: "Authentication information"
+    applicability: applicable
+
+  - id: A.5.18
+    group: A5
+    category: "Organizational Controls"
+    name: "Access rights"
+    applicability: applicable
+
+  # A.6 — People
+  - id: A.6.1
+    group: A6
+    category: "People Controls"
+    name: "Screening"
+    applicability: not_applicable_to_sap
+
+  # A.7 — Physical
+  - id: A.7.1
+    group: A7
+    category: "Physical Controls"
+    name: "Physical security perimeters"
+    applicability: not_applicable_to_sap
+
+  # A.8 — Technological
+  - id: A.8.2
+    group: A8
+    category: "Technological Controls"
+    name: "Privileged access rights"
+    applicability: applicable
+
+  - id: A.8.3
+    group: A8
+    category: "Technological Controls"
+    name: "Information access restriction"
+    applicability: applicable
+
+  - id: A.8.4
+    group: A8
+    category: "Technological Controls"
+    name: "Access to source code"
+    applicability: applicable
+
+  - id: A.8.5
+    group: A8
+    category: "Technological Controls"
+    name: "Secure authentication"
+    applicability: applicable
+
+  - id: A.8.9
+    group: A8
+    category: "Technological Controls"
+    name: "Configuration management"
+    applicability: applicable
+
+  - id: A.8.15
+    group: A8
+    category: "Technological Controls"
+    name: "Logging"
+    applicability: applicable
+
+  - id: A.8.16
+    group: A8
+    category: "Technological Controls"
+    name: "Monitoring activities"
+    applicability: applicable

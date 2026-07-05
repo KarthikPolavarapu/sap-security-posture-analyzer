@@ -1,0 +1,49 @@
+id: SOD-BASIS-003
+version: 1.0.0
+enabled: true
+title: "SoD conflict: {user_id} can administer users and manage audit logs"
+description: "User can both administer user accounts and manage security audit logs. This allows creating unauthorized accounts and then deleting the evidence."
+severity: critical
+category: sod
+subcategory: basis
+applies_to: user
+
+required_tables: [AGR_USERS, AGR_TCODES]
+
+params:
+  side_a:
+    name: "User Administration"
+    tcodes: ["SU01", "SU01D", "SU10", "SU02"]
+  side_b:
+    name: "Audit Log Management"
+    tcodes: ["SM19", "SM20", "SM21", "RSAU_CONFIG"]
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.sod_detector
+  class: SoDTransactionConflictDetector
+
+finding_template:
+  title: "SoD: {user_id} can administer users and manage audit logs"
+  evidence_fields: [user_id, side_a_tcodes, side_b_tcodes, side_a_roles, side_b_roles, conflict_type]
+
+remediation:
+  summary: "Separate user administration from audit log management for {user_id}. This is a critical evidence-tampering risk."
+  steps:
+    - "Restrict audit log configuration to a dedicated security/compliance team"
+    - "Remove SM19/SM20/SM21 from user administration roles"
+    - "Implement tamper-proof log forwarding (SIEM)"
+  estimated_effort: medium
+
+compliance:
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-06
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.8.15
+    relevance: primary
+  - framework: NIST_CSF_2.0
+    control_id: DE.AE-02
+    relevance: primary
+
+tags: [sod, basis, audit_integrity]

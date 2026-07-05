@@ -1,0 +1,45 @@
+id: SOD-FI-001
+version: 1.0.0
+enabled: true
+title: "SoD conflict: {user_id} can post GL entries and manage posting periods"
+description: "User can both post general ledger entries and open/close posting periods. This allows posting to closed periods without oversight."
+severity: high
+category: sod
+subcategory: finance
+applies_to: user
+
+required_tables: [AGR_USERS, AGR_TCODES]
+
+params:
+  side_a:
+    name: "GL Posting"
+    tcodes: ["FB50", "FB01", "F-02", "FB70", "FV50"]
+  side_b:
+    name: "Posting Period Management"
+    tcodes: ["OB52", "S_ALR_87003642", "MMRV"]
+
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.sod_detector
+  class: SoDTransactionConflictDetector
+
+finding_template:
+  title: "SoD: {user_id} can post GL entries and manage posting periods"
+  evidence_fields: [user_id, side_a_tcodes, side_b_tcodes, side_a_roles, side_b_roles, conflict_type]
+
+remediation:
+  summary: "Separate GL posting from period management for {user_id}."
+  steps:
+    - "Restrict posting period management to Basis or controlling team"
+    - "Remove GL posting access or period management access from {user_id}"
+  estimated_effort: medium
+
+compliance:
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-06
+    relevance: primary
+  - framework: COBIT_2019
+    control_id: DSS05.04
+    relevance: supporting
+
+tags: [sod, finance]

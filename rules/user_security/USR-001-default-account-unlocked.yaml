@@ -1,0 +1,53 @@
+id: USR-001
+version: 1.0.0
+enabled: true
+title: "Default account {user_id} is unlocked"
+description: "Standard SAP default account is unlocked. Default accounts with default credentials are the most common SAP initial-access vector."
+severity: critical
+severity_score: 9.8
+category: user_security
+subcategory: default_account
+applies_to: user
+
+required_tables: [USR02]
+
+params:
+  default_account_ids: ["SAP*", "DDIC", "EARLYWATCH", "SAPCPIC", "TMSADM"]
+
+detection:
+  type: declarative
+  source: users
+  expression: |
+    entity.user_id in params.default_account_ids
+    AND entity.lock_status == "UNLOCKED"
+
+finding_template:
+  title: "Default account {user_id} is unlocked in client {client}"
+  evidence_fields: [user_id, client, account_type, user_group, lock_status, last_login, password_hash_class]
+
+remediation:
+  summary: "Lock {user_id} and rotate the password to a strong unique value."
+  steps:
+    - "In SU01, set {user_id} to LOCKED"
+    - "Reset the password to a 16+ character random value"
+    - "Verify login/no_automatic_user_sapstar = 0"
+  references:
+    - title: "SAP Note 2562089"
+      url: "https://launchpad.support.sap.com/#/notes/2562089"
+  estimated_effort: low
+
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: PR.AA-01
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.5.16
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-02
+    relevance: primary
+  - framework: COBIT_2019
+    control_id: DSS05.04
+    relevance: primary
+
+tags: [default_account, super_user, initial_access]

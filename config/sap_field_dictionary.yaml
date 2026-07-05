@@ -1,0 +1,203 @@
+version: "1.0.0"
+sap_versions: [ECC6, S4HANA]
+last_updated: "2026-04-28"
+
+domains:
+  user_master:
+    canonical_table: USR02
+    description: "User accounts — identity, type, lock status, login dates"
+    min_required_fields: 3
+    priority: 10
+    discriminator_fields: [UFLAG, USTYP, CODVN]
+    fields:
+      BNAME:
+        canonical: BNAME
+        semantic: user_id
+        aliases: [User, User Name, User ID, Username, USER_NAME, BENUTZ]
+      MANDT:
+        canonical: MANDT
+        semantic: client
+        aliases: [Client, Mandt, Clnt]
+        value_hints: ["^\\d{3}$"]
+      USTYP:
+        canonical: USTYP
+        semantic: account_type
+        aliases: [User Type, Type, Account Type, Usr Type]
+        value_hints: ["^[ABCSL]$"]
+      CLASS:
+        canonical: CLASS
+        semantic: user_group
+        aliases: [User Group, Group, User Class, USGRP]
+      UFLAG:
+        canonical: UFLAG
+        semantic: lock_status
+        aliases: [Lock Status, Lock, User Lock, Locked]
+        value_hints: ["^(0|32|64|128)$"]
+      TRDAT:
+        canonical: TRDAT
+        semantic: last_login
+        aliases: [Last Logon, Last Login, Last Login Date, Last Logon Date, Logon Date]
+      ERDAT:
+        canonical: ERDAT
+        semantic: created_date
+        aliases: [Created On, Creation Date, Created, Create Date]
+      ANAME:
+        canonical: ANAME
+        semantic: created_by
+        aliases: [Created By, Creator]
+      GLTGV:
+        canonical: GLTGV
+        semantic: valid_from
+        aliases: [Valid From, "Val. from"]
+      GLTGB:
+        canonical: GLTGB
+        semantic: valid_to
+        aliases: [Valid To, "Val. to", Valid Until]
+      CODVN:
+        canonical: CODVN
+        semantic: password_hash_class
+        aliases: [Code Version, Hash, Pwd Hash]
+
+  role_user_assignment:
+    canonical_table: AGR_USERS
+    description: "Role-to-user assignments with validity dates"
+    min_required_fields: 2
+    priority: 20
+    discriminator_fields: [FROM_DAT, TO_DAT]
+    fields:
+      UNAME:
+        canonical: UNAME
+        semantic: user_id
+        aliases: [User, User Name, User ID, USERNAME]
+      AGR_NAME:
+        canonical: AGR_NAME
+        semantic: role_name
+        aliases: [Role, Role Name, Activity Group, ROLE_NAME]
+      FROM_DAT:
+        canonical: FROM_DAT
+        semantic: valid_from
+        aliases: [Valid From, From, Start Date]
+      TO_DAT:
+        canonical: TO_DAT
+        semantic: valid_to
+        aliases: [Valid To, To, End Date]
+
+  authorization_values:
+    canonical_table: AGR_1251
+    description: "Authorization values within roles"
+    min_required_fields: 3
+    priority: 30
+    discriminator_fields: [OBJECT, AUTH, FIELD]
+    fields:
+      AGR_NAME:
+        canonical: AGR_NAME
+        semantic: role_name
+        aliases: [Role, Role Name, Activity Group]
+      OBJECT:
+        canonical: OBJECT
+        semantic: auth_object
+        aliases: ["Auth. Object", Authorization Object, Object]
+        value_hints: ["^S_[A-Z_]+$"]
+      AUTH:
+        canonical: AUTH
+        semantic: auth_name
+        aliases: [Authorization, Auth Name, Auth]
+      FIELD:
+        canonical: FIELD
+        semantic: auth_field
+        aliases: [Field, Auth Field, Field Name]
+        value_hints: ["^[A-Z][A-Z0-9_]{1,7}$"]
+      LOW:
+        canonical: LOW
+        semantic: value
+        aliases: [From Value, Value, Low Value]
+      HIGH:
+        canonical: HIGH
+        semantic: value_to
+        aliases: [To Value, High Value]
+      DELETED:
+        canonical: DELETED
+        semantic: deleted
+        aliases: [Deleted, Del]
+      MODIFIED:
+        canonical: MODIFIED
+        semantic: modified
+        aliases: [Modified, Mod, Changed]
+
+  role_transactions:
+    canonical_table: AGR_TCODES
+    description: "Transaction codes assigned to roles"
+    min_required_fields: 2
+    priority: 40
+    discriminator_fields: [TCODE]
+    fields:
+      AGR_NAME:
+        canonical: AGR_NAME
+        semantic: role_name
+        aliases: [Role, Role Name, Activity Group]
+      TCODE:
+        canonical: TCODE
+        semantic: tcode
+        aliases: [Transaction, Transaction Code, TCode, T-Code]
+        value_hints: ["^[A-Z][A-Z0-9_/]{1,19}$"]
+
+  role_definition:
+    canonical_table: AGR_DEFINE
+    description: "Role definitions and hierarchy"
+    min_required_fields: 1
+    priority: 50
+    discriminator_fields: [PARENT_AGR]
+    fields:
+      AGR_NAME:
+        canonical: AGR_NAME
+        semantic: role_name
+        aliases: [Role, Role Name]
+      PARENT_AGR:
+        canonical: PARENT_AGR
+        semantic: parent_role
+        aliases: [Parent Role, Master Role]
+      TEXT:
+        canonical: TEXT
+        semantic: description
+        aliases: [Description, Role Description, Role Text]
+
+  composite_roles:
+    canonical_table: AGR_AGRS
+    description: "Composite role child assignments"
+    min_required_fields: 2
+    priority: 60
+    discriminator_fields: [CHILD_AGR]
+    fields:
+      AGR_NAME:
+        canonical: AGR_NAME
+        semantic: parent_role
+        aliases: [Composite Role, Parent Role]
+      CHILD_AGR:
+        canonical: CHILD_AGR
+        semantic: child_role
+        aliases: [Child Role, Single Role, Component Role]
+
+  system_parameters:
+    canonical_table: SYSTEM_PARAMS
+    description: "SAP system profile parameters"
+    min_required_fields: 2
+    priority: 70
+    discriminator_fields: []
+    fields:
+      PARAMETER_NAME:
+        canonical: name
+        semantic: parameter_name
+        aliases: [Parameter Name, Name, Parameter, Profile Parameter, Param]
+        value_hints: ["^(login|rdisp|rsau|rec|gw|snc|icm|ms|es|sapgui)/"]
+      CURRENT_VALUE:
+        canonical: current_value
+        semantic: current_value
+        aliases: [Current Value, Value, Current Setting, Profile Value]
+      DEFAULT_VALUE:
+        canonical: default_value
+        semantic: default_value
+        aliases: [Default Value, Default, System Default, Baseline]
+      PROFILE_SOURCE:
+        canonical: profile_source
+        semantic: profile_source
+        aliases: [Profile, Source, Instance]
