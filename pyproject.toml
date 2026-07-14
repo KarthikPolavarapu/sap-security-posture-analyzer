@@ -1,29 +1,53 @@
 [build-system]
 requires = ["setuptools>=68.0", "wheel"]
-build-backend = "setuptools.backends._legacy:_Backend"
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "sap-security-analyzer"
-version = "1.0.0"
-description = "SAP Security Posture Analyzer — automated security assessment for SAP systems"
+version = "2.1.0"
+description = "Risk-based SAP identity, authorization, configuration, and security-telemetry assessment"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Karthik Polavarapu" }]
+keywords = ["sap", "cybersecurity", "iam", "grc", "sod", "sarif", "security-automation"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Information Technology",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Security",
+]
 requires-python = ">=3.10"
 dependencies = [
     "openpyxl>=3.1.0",
     "pandas>=2.0.0",
     "pyyaml>=6.0",
+    "jsonschema>=4.21.0",
     "streamlit>=1.30.0",
     "plotly>=5.18.0",
     "weasyprint>=60.0",
     "fastapi>=0.110.0",
     "uvicorn[standard]>=0.27.0",
     "python-multipart>=0.0.7",
+    "tzdata>=2024.1; platform_system == 'Windows'",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
+    "ruff>=0.5.0",
+    "httpx>=0.27.0",
+    "build>=1.2.0",
 ]
+
+[project.urls]
+Repository = "https://github.com/KarthikPolavarapu/sap-security-posture-analyzer"
+Issues = "https://github.com/KarthikPolavarapu/sap-security-posture-analyzer/issues"
 
 [project.scripts]
 sap-analyzer = "sap_security_analyzer.cli:main"
@@ -36,3 +60,38 @@ include = ["sap_security_analyzer*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.coverage.run]
+source = ["sap_security_analyzer"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.setuptools.package-data]
+"sap_security_analyzer.web" = [
+    "templates/*.html",
+    "static/css/*.css",
+    "static/js/*.js",
+]
+
+[tool.setuptools.data-files]
+"share/sap-security-analyzer/registries" = ["registries/*.yaml"]
+"share/sap-security-analyzer/compliance" = ["compliance/*.yaml"]
+"share/sap-security-analyzer/config" = ["config/*.yaml"]
+"share/sap-security-analyzer/rules/user_security" = ["rules/user_security/*.yaml"]
+"share/sap-security-analyzer/rules/sod" = ["rules/sod/*.yaml"]
+"share/sap-security-analyzer/rules/critical_access" = ["rules/critical_access/*.yaml"]
+"share/sap-security-analyzer/rules/role_design" = ["rules/role_design/*.yaml"]
+"share/sap-security-analyzer/rules/system_config" = ["rules/system_config/*.yaml"]
+"share/sap-security-analyzer/rules/behavioral_security" = ["rules/behavioral_security/*.yaml"]
+"share/sap-security-analyzer/rules" = ["rules/schema.json"]
+"share/sap-security-analyzer/data/test_data" = ["data/test_data/*.xlsx", "data/test_data/*.csv", "data/test_data/*.json"]

@@ -83,3 +83,10 @@ class Rule:
     compliance: tuple[RuleComplianceMapping, ...] = ()
     references: tuple[RuleReference, ...] = ()
     tags: tuple[str, ...] = ()
+    data_sources: tuple[str, ...] = ()
+    minimum_sap_release: str = ""
+    confidence: float = 0.8
+    false_positive_guidance: str = ""
+    owner: str = "security-engineering"
+    deprecated: bool = False
+    deprecation_note: str = ""

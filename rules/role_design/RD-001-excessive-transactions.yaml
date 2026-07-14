@@ -1,5 +1,5 @@
 id: RD-001
-version: 1.0.0
+version: 1.1.0
 enabled: true
 title: "Role {role_name} has excessive transactions"
 description: "Role has more than the configured threshold of transaction codes. Over-provisioned roles violate least-privilege and make SoD analysis harder."
@@ -42,3 +42,11 @@ compliance:
     relevance: supporting
 
 tags: [role_design, over_provisioned, least_privilege]
+
+# Rule-pack engineering metadata
+data_sources: [AGR_TCODES]
+minimum_sap_release: "ECC 6.0 EHP8 / S/4HANA 1909"
+confidence: 0.85
+false_positive_guidance: "Validate approved emergency access, documented compensating controls, and time-bound business exceptions before closure."
+owner: "sap-security-content"
+deprecated: false

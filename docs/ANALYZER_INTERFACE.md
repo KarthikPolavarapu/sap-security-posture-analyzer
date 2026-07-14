@@ -1,7 +1,7 @@
 # Analyzer Plugin Contract — SAP Security Posture Analyzer
 
-**Status:** v1 design lock
-**Owner:** Karthik
+**Status:** v2.1 current contract
+**Owner:** Project maintainers
 **Purpose:** Defines the contract every analyzer module implements. Adding a new analyzer (HANA security, custom code scan, audit log) is a matter of conforming to this interface, registering it, and shipping rules — no engine changes required.
 
 ---

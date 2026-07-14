@@ -27,11 +27,11 @@ class ExcessiveTransactionsDetector:
         for assignment in self.data_store.user_role_assignments():
             role_name = assignment.role_name
             if role_name not in role_tcode_counts:
-                tcodes = list(self.data_store.role_transactions(role_name))
+                tcodes = sorted(self.data_store.role_transactions(role_name))
                 role_tcode_counts[role_name] = len(tcodes)
                 role_sample_tcodes[role_name] = tcodes[:10]
 
-        for role_name, count in role_tcode_counts.items():
+        for role_name, count in sorted(role_tcode_counts.items()):
             if count > self.max_tcodes:
                 role = self.data_store.role(role_name)
                 if role is None:
@@ -59,7 +59,7 @@ class OverSharedRoleDetector:
         for assignment in self.data_store.user_role_assignments():
             role_user_count[assignment.role_name] += 1
 
-        for role_name, count in role_user_count.items():
+        for role_name, count in sorted(role_user_count.items()):
             if count > self.max_users:
                 role = self.data_store.role(role_name)
                 if role is None:

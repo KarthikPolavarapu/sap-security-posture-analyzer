@@ -25,3 +25,8 @@
   display_name: "System Configuration"
   description: "System profile parameters and security settings"
   sort_order: 50
+
+- id: behavioral_security
+  display_name: "Behavioral Security"
+  description: "Security Audit Log, authorization-trace, and privileged-activity analytics"
+  sort_order: 60

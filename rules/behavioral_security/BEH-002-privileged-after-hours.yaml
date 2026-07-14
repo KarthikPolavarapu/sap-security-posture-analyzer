@@ -1,0 +1,50 @@
+id: BEH-002
+version: 1.0.0
+enabled: true
+title: "Privileged SAP transaction used outside approved hours"
+description: "A sensitive administration or development transaction was successfully executed outside the configured business-hours window."
+severity: high
+severity_score: 82
+category: behavioral_security
+subcategory: privileged_activity
+applies_to: security_event
+required_tables: [SAL_EVENTS]
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.behavioral_detectors
+  class: PrivilegedAfterHoursDetector
+  config:
+    business_start_hour: 7
+    business_end_hour: 20
+finding_template:
+  title: "After-hours use of {transaction} by {user_id}"
+  evidence_fields: [event_id, timestamp, user_id, source_ip, transaction, outcome]
+remediation:
+  summary: "Validate the business purpose for {user_id}'s after-hours use of {transaction}."
+  steps:
+    - "Confirm the activity against an approved change or emergency-access ticket"
+    - "Review adjacent privileged activity from the same identity and source"
+    - "Restrict standing access or require time-bound privileged activation"
+  estimated_effort: low
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: DE.AE-02
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.8.15
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-04
+    relevance: supporting
+  - framework: COBIT_2019
+    control_id: DSS05.04
+    relevance: supporting
+tags: [privileged_access, after_hours, audit_log]
+
+# Rule-pack engineering metadata
+data_sources: [SAL_EVENTS]
+minimum_sap_release: "ECC 6.0 EHP8 / S/4HANA 1909"
+confidence: 0.85
+false_positive_guidance: "Validate approved emergency access, documented compensating controls, and time-bound business exceptions before closure."
+owner: "sap-security-content"
+deprecated: false

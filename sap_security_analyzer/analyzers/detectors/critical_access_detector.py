@@ -19,38 +19,40 @@ class CriticalTransactionDetector:
         self.critical_tcodes: dict[str, str] = params.get("critical_tcodes", {})
 
     def detect(self) -> Iterator[tuple[User, dict[str, Any]]]:
-        """Yield (user, facts) for each user-critical-tcode pair."""
-        # Build role → tcodes
-        role_tcodes: dict[str, set[str]] = defaultdict(set)
-        for assignment in self.data_store.user_role_assignments():
-            for tcode in self.data_store.role_transactions(assignment.role_name):
-                role_tcodes[assignment.role_name].add(tcode)
+        """Yield one deterministic finding per user-critical-transaction pair.
 
-        # For each user, check their effective transactions
+        A transaction can be granted by several roles. The detector records the
+        complete sorted role set rather than whichever set member happens to be
+        visited first, preventing false drift across Python processes.
+        """
+        role_tcodes: dict[str, set[str]] = defaultdict(set)
         user_roles: dict[str, set[str]] = defaultdict(set)
         for assignment in self.data_store.user_role_assignments():
-            user_roles[assignment.user_id].add(assignment.role_name)
+            role_name = assignment.role_name
+            user_roles[assignment.user_id].add(role_name)
+            role_tcodes[role_name].update(
+                self.data_store.role_transactions(role_name)
+            )
 
-        seen: set[tuple[str, str]] = set()  # (user_id, tcode) dedup
-
-        for user_id, roles in user_roles.items():
+        for user_id in sorted(user_roles):
             user = self.data_store.user(user_id)
             if user is None:
                 continue
 
-            for role_name in roles:
-                for tcode in role_tcodes.get(role_name, set()):
+            granting_roles: dict[str, set[str]] = defaultdict(set)
+            for role_name in sorted(user_roles[user_id]):
+                for tcode in sorted(role_tcodes.get(role_name, set())):
                     if tcode in self.critical_tcodes:
-                        key = (user_id, tcode)
-                        if key in seen:
-                            continue
-                        seen.add(key)
+                        granting_roles[tcode].add(role_name)
 
-                        yield user, {
-                            "tcode": tcode,
-                            "tcode_description": self.critical_tcodes[tcode],
-                            "role_name": role_name,
-                        }
+            for tcode in sorted(granting_roles):
+                role_names = sorted(granting_roles[tcode])
+                yield user, {
+                    "tcode": tcode,
+                    "tcode_description": self.critical_tcodes[tcode],
+                    "role_name": role_names[0],
+                    "role_names": role_names,
+                }
 
 
 class CriticalAuthObjectDetector:

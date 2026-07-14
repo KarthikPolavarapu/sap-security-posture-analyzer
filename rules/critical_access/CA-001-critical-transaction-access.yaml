@@ -1,5 +1,5 @@
 id: CA-001
-version: 1.0.0
+version: 1.1.0
 enabled: true
 title: "User {user_id} has access to critical transaction {tcode}"
 description: "User has access to a critical transaction code that provides powerful system capabilities. Access should be restricted to authorized personnel only."
@@ -33,9 +33,9 @@ detection:
 finding_template:
   title: "User {user_id} has access to critical transaction {tcode}"
   description_override: >
-    User {user_id} has access to {tcode} ({tcode_description}) via role {role_name}.
+    User {user_id} has access to {tcode} ({tcode_description}) via role(s) {role_names}.
     This transaction provides powerful system capabilities.
-  evidence_fields: [user_id, tcode, tcode_description, role_name, account_type, user_group]
+  evidence_fields: [user_id, tcode, tcode_description, role_name, role_names, account_type, user_group]
 
 remediation:
   summary: "Review whether {user_id} requires access to {tcode}."
@@ -60,3 +60,11 @@ compliance:
     relevance: primary
 
 tags: [critical_access, privileged_transaction]
+
+# Rule-pack engineering metadata
+data_sources: [AGR_USERS, AGR_TCODES, USR02]
+minimum_sap_release: "ECC 6.0 EHP8 / S/4HANA 1909"
+confidence: 0.85
+false_positive_guidance: "Validate approved emergency access, documented compensating controls, and time-bound business exceptions before closure."
+owner: "sap-security-content"
+deprecated: false

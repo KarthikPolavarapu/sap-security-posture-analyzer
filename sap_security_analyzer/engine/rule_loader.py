@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from jsonschema import Draft202012Validator
 
 from sap_security_analyzer.compliance.loader import ComplianceRegistry
 from sap_security_analyzer.engine.expression import validate_expression
@@ -94,6 +95,16 @@ def _load_rule_file(
 
     if not data:
         raise RuleLoadError("Empty YAML file")
+
+    schema_path = path.parents[1] / "schema.json"
+    if schema_path.exists():
+        import json
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        errors = sorted(Draft202012Validator(schema).iter_errors(data), key=lambda e: list(e.path))
+        if errors:
+            first = errors[0]
+            location = ".".join(str(part) for part in first.path) or "<root>"
+            raise RuleLoadError(f"JSON Schema violation at {location}: {first.message}")
 
     rule_id = data.get("id")
     if not rule_id:
@@ -190,6 +201,13 @@ def _load_rule_file(
             for r in data.get("references", [])
         ),
         tags=tuple(data.get("tags", [])),
+        data_sources=tuple(data.get("data_sources", data.get("required_tables", []))),
+        minimum_sap_release=data.get("minimum_sap_release", ""),
+        confidence=float(data.get("confidence", 0.8)),
+        false_positive_guidance=data.get("false_positive_guidance", ""),
+        owner=data.get("owner", "security-engineering"),
+        deprecated=bool(data.get("deprecated", False)),
+        deprecation_note=data.get("deprecation_note", ""),
     )
 
 

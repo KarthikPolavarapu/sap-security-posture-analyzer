@@ -28,3 +28,7 @@
 - id: system
   model_class: null
   data_store_accessor: null
+
+- id: security_event
+  model_class: sap_security_analyzer.model.entities.SecurityEvent
+  data_store_accessor: security_events

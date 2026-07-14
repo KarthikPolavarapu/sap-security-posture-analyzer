@@ -7,7 +7,7 @@ typed domain objects. Analyzers never see raw DataFrames.
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 import pandas as pd
 
@@ -15,6 +15,7 @@ from sap_security_analyzer.model.entities import (
     Authorization,
     Parameter,
     Role,
+    SecurityEvent,
     Transaction,
     User,
     UserRoleAssignment,
@@ -249,3 +250,101 @@ def normalize_parameters_df(df: pd.DataFrame) -> list[Parameter]:
         ))
     logger.info("Normalized %d parameters from DataFrame", len(params))
     return params
+
+
+def _parse_event_timestamp(value: object) -> datetime | None:
+    """Parse common ISO/SAP audit timestamp representations."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    candidates = (
+        "%Y-%m-%dT%H:%M:%S%z",
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y%m%d%H%M%S",
+        "%d.%m.%Y %H:%M:%S",
+    )
+    normalized = text.replace("Z", "+00:00")
+    try:
+        parsed = datetime.fromisoformat(normalized)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+    except ValueError:
+        pass
+    for fmt in candidates:
+        try:
+            parsed = datetime.strptime(text, fmt)
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.astimezone(timezone.utc)
+        except ValueError:
+            continue
+    return None
+
+
+def normalize_security_events(df: pd.DataFrame) -> list[SecurityEvent]:
+    """Normalize a generic SAP Security Audit Log export.
+
+    The loader accepts canonical columns plus common aliases so the demo can
+    ingest Security Audit Log, authorization-trace, and SIEM-normalized CSVs.
+    """
+    from hashlib import sha256
+
+    aliases = {
+        "timestamp": ("TIMESTAMP", "EVENT_TIME", "DATETIME", "TIME", "UTC_TIMESTAMP"),
+        "user_id": ("USER_ID", "BNAME", "UNAME", "USER", "USERNAME"),
+        "event_type": ("EVENT_TYPE", "EVENT", "ACTION", "MESSAGE_ID", "TYPE"),
+        "outcome": ("OUTCOME", "RESULT", "STATUS", "SUCCESS"),
+        "client": ("CLIENT", "MANDT"),
+        "source_ip": ("SOURCE_IP", "IP_ADDRESS", "TERMINAL", "HOST"),
+        "transaction": ("TRANSACTION", "TCODE", "TCD"),
+        "object_type": ("OBJECT_TYPE", "OBJECT", "AUTH_OBJECT"),
+        "object_name": ("OBJECT_NAME", "OBJECT_ID", "RESOURCE"),
+        "message": ("MESSAGE", "DETAIL", "TEXT", "DESCRIPTION"),
+        "event_id": ("EVENT_ID", "ID", "UUID"),
+    }
+
+    upper_map = {str(column).upper(): column for column in df.columns}
+
+    def value(row: pd.Series, field: str, default: str = "") -> str:
+        for alias in aliases[field]:
+            original = upper_map.get(alias)
+            if original is not None:
+                raw = row.get(original, default)
+                if pd.isna(raw):
+                    return default
+                return str(raw).strip()
+        return default
+
+    events: list[SecurityEvent] = []
+    for index, row in df.iterrows():
+        timestamp = _parse_event_timestamp(value(row, "timestamp"))
+        if timestamp is None:
+            logger.warning("Skipping security event row %s with invalid timestamp", index)
+            continue
+        user_id = value(row, "user_id")
+        event_type = value(row, "event_type").upper()
+        outcome = value(row, "outcome").upper()
+        transaction = value(row, "transaction").upper()
+        raw_id = value(row, "event_id")
+        if not raw_id:
+            material = f"{timestamp.isoformat()}|{user_id}|{event_type}|{outcome}|{transaction}|{index}"
+            raw_id = sha256(material.encode("utf-8")).hexdigest()[:24]
+        events.append(SecurityEvent(
+            event_id=raw_id,
+            timestamp=timestamp,
+            user_id=user_id,
+            event_type=event_type,
+            outcome=outcome,
+            client=value(row, "client"),
+            source_ip=value(row, "source_ip"),
+            transaction=transaction,
+            object_type=value(row, "object_type").upper(),
+            object_name=value(row, "object_name"),
+            message=value(row, "message"),
+        ))
+    logger.info("Normalized %d security events", len(events))
+    return events

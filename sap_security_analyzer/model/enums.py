@@ -51,8 +51,12 @@ class LifecycleState(str, Enum):
     """Finding lifecycle state — mutable."""
     OPEN = "open"
     ACKNOWLEDGED = "acknowledged"
+    UNDER_REVIEW = "under_review"
     IN_PROGRESS = "in_progress"
+    REMEDIATION_PLANNED = "remediation_planned"
+    MITIGATED = "mitigated"
     RESOLVED = "resolved"
+    REOPENED = "reopened"
     ACCEPTED_RISK = "accepted_risk"
     FALSE_POSITIVE = "false_positive"
 

@@ -1,7 +1,7 @@
 # Compliance Mappings — SAP Security Posture Analyzer
 
-**Status:** v1 design lock
-**Owner:** Karthik
+**Status:** v2.1 current contract
+**Owner:** Project maintainers
 **Purpose:** Defines how findings are linked to compliance framework controls. Specifies the source-of-truth catalog format, the validation pipeline, and the recipe for adding a new framework. Companion to `RULE_FORMAT.md` (which defines the per-rule mapping block) and `FINDINGS_SCHEMA.md` (which defines how mappings appear on a Finding).
 
 ---

@@ -1,7 +1,7 @@
 # Data Ingestion Contract — SAP Security Posture Analyzer
 
-**Status:** v1 design lock
-**Owner:** Karthik
+**Status:** v2.1 current contract
+**Owner:** Project maintainers
 **Purpose:** Defines the exact input the Analyzer accepts. Which SAP tables, which columns, what file formats are valid, and how raw data is normalized into the canonical model that analyzers consume.
 
 ---

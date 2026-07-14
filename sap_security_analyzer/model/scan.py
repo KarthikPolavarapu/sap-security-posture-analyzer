@@ -24,7 +24,9 @@ class ScanContext:
     started_at: datetime
     snapshot_ts: datetime
     input_fingerprint: str
-    contract_version: str = "1.0"
+    rule_pack_fingerprint: str = ""
+    connector_manifest: dict[str, Any] = field(default_factory=dict)
+    contract_version: str = "2.0"
     analyzer_config: dict[str, Any] = field(default_factory=dict)
 
 
@@ -36,8 +38,8 @@ class Scan:
     completed_at: datetime | None = None
     status: ScanStatus = ScanStatus.RUNNING
     input_fingerprint: str = ""
-    contract_version: str = "1.0"
-    schema_version: str = "1.0"
+    contract_version: str = "2.0"
+    schema_version: str = "2.0"
     triggered_by: str = "user"
     snapshot_ts: datetime = field(default_factory=_utcnow)
     source_label: str = ""

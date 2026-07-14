@@ -1,7 +1,7 @@
 # Findings Schema — SAP Security Posture Analyzer
 
-**Status:** v1 design lock
-**Owner:** Karthik
+**Status:** v2.1 current contract
+**Owner:** Project maintainers
 **Purpose:** Defines the canonical shape of a Finding — the central data object every analyzer produces, every report consumes, and every future feature attaches to.
 
 ---

@@ -462,6 +462,32 @@ def build_system_params() -> dict:
 
 
 # ---------------------------------------------------------------------------
+# 8. Normalized Security Audit Log telemetry (CSV)
+# ---------------------------------------------------------------------------
+def build_sal_events() -> pd.DataFrame:
+    """Synthetic telemetry that deterministically triggers BEH-001..BEH-004."""
+    columns = [
+        "EVENT_ID", "TIMESTAMP", "USER_ID", "EVENT_TYPE", "OUTCOME",
+        "CLIENT", "SOURCE_IP", "TRANSACTION", "OBJECT_TYPE",
+        "OBJECT_NAME", "MESSAGE",
+    ]
+    rows = [
+        ("SAL-0001", "2026-07-12T22:00:00Z", "SAP*", "LOGIN", "FAILED", "100", "203.0.113.25", "", "", "", "Invalid password"),
+        ("SAL-0002", "2026-07-12T22:02:00Z", "SAP*", "LOGIN", "FAILED", "100", "203.0.113.25", "", "", "", "Invalid password"),
+        ("SAL-0003", "2026-07-12T22:04:00Z", "SAP*", "LOGIN", "FAILED", "100", "203.0.113.25", "", "", "", "Invalid password"),
+        ("SAL-0004", "2026-07-12T22:06:00Z", "SAP*", "LOGIN", "FAILED", "100", "203.0.113.25", "", "", "", "Invalid password"),
+        ("SAL-0005", "2026-07-12T22:08:00Z", "SAP*", "LOGIN", "FAILED", "100", "203.0.113.25", "", "", "", "Invalid password"),
+        ("SAL-0006", "2026-07-12T22:10:00Z", "SAP*", "LOGIN", "SUCCESS", "100", "203.0.113.25", "", "", "", "Interactive logon succeeded"),
+        ("SAL-0007", "2026-07-12T22:12:00Z", "SAP*", "TRANSACTION_EXECUTION", "SUCCESS", "100", "203.0.113.25", "SU01", "", "", "User administration opened"),
+        ("SAL-0008", "2026-07-12T23:15:00Z", "OLD_CONSULTANT", "TRANSACTION_EXECUTION", "SUCCESS", "100", "198.51.100.44", "SE16N", "", "", "Table browser execution"),
+        ("SAL-0009", "2026-07-12T18:00:00Z", "SECURITY_ADMIN", "ROLE_ASSIGNMENT", "SUCCESS", "100", "10.0.0.15", "", "ROLE", "ADMIN_KPOL", "Assigned emergency role SAP_ALL_EMERGENCY"),
+        ("SAL-0010", "2026-07-12T18:17:00Z", "ADMIN_KPOL", "TRANSACTION_EXECUTION", "SUCCESS", "100", "10.0.0.27", "SM59", "", "", "RFC destination maintenance"),
+        ("SAL-0011", "2026-07-12T12:30:00Z", "POWER_USER01", "TRANSACTION_EXECUTION", "SUCCESS", "100", "10.0.0.31", "ME21N", "", "", "Purchase order created"),
+    ]
+    return pd.DataFrame(rows, columns=columns)
+
+
+# ---------------------------------------------------------------------------
 # Write all files
 # ---------------------------------------------------------------------------
 def main():
@@ -492,6 +518,11 @@ def main():
         df.to_excel(path, index=False, sheet_name=table_name)
         print(f"  {filename:<40s}  {len(df):>4d} rows  ({table_name})")
 
+    sal_events = build_sal_events()
+    sal_path = OUT_DIR / "SAL_EVENTS.csv"
+    sal_events.to_csv(sal_path, index=False)
+    print(f"  {'SAL_EVENTS.csv':<40s}  {len(sal_events):>4d} rows  (SAL_EVENTS)")
+
     # System parameters JSON
     params = build_system_params()
     params_path = OUT_DIR / "System_Profile_Parameters.json"
@@ -500,7 +531,7 @@ def main():
     param_count = len(params["parameters"])
     print(f"  {'System_Profile_Parameters.json':<40s}  {param_count:>4d} params")
 
-    print(f"\nDone — {len(files) + 1} files written to {OUT_DIR}/")
+    print(f"\nDone — {len(files) + 2} files written to {OUT_DIR}/")
 
 
 if __name__ == "__main__":

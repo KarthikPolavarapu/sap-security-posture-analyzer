@@ -4,85 +4,34 @@ from __future__ import annotations
 
 import io
 import json
-import sys
-import tempfile
 from collections import Counter
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import plotly.graph_objects as go
 import streamlit as st
 
-# Ensure project root is on path
-project_root = Path(__file__).parent.parent.parent
-sys.path.insert(0, str(project_root))
-
 from sap_security_analyzer.compliance.loader import ComplianceRegistry
 from sap_security_analyzer.engine.rule_loader import load_rules
-from sap_security_analyzer.engine.scanner import ScanEngine
-from sap_security_analyzer.model.enums import Severity
 from sap_security_analyzer.model.finding import Finding
-from sap_security_analyzer.model.finding_group import FindingGroup, group_findings_by_rule
 from sap_security_analyzer.model.registry import CategoryRegistry, EntityTypeRegistry
 from sap_security_analyzer.parsers.data_store import DataStore
-from sap_security_analyzer.persistence.repository import SQLiteRepository
+from sap_security_analyzer.paths import get_resource_root
 from sap_security_analyzer.reporting.html_report import generate_html_report
+from sap_security_analyzer.services.scan_service import (
+    ACCEPTED_TABLES,
+    ANALYZER_CLASSES,
+    CATEGORY_DESCRIPTIONS,
+    CATEGORY_LABELS,
+    SEVERITY_COLORS,
+    identify_table,
+    run_scan_on_store,
+)
 
-from sap_security_analyzer.analyzers.user_security import UserSecurityAnalyzer
-from sap_security_analyzer.analyzers.sod_analyzer import SoDAnalyzer
-from sap_security_analyzer.analyzers.critical_access import CriticalAccessAnalyzer
-from sap_security_analyzer.analyzers.role_design import RoleDesignAnalyzer
-from sap_security_analyzer.analyzers.system_config import SystemConfigAnalyzer
+if TYPE_CHECKING:
+    from sap_security_analyzer.parsers.content_classifier import ClassificationResult
 
-ANALYZER_CLASSES = {
-    "user_security": UserSecurityAnalyzer,
-    "sod": SoDAnalyzer,
-    "critical_access": CriticalAccessAnalyzer,
-    "role_design": RoleDesignAnalyzer,
-    "system_config": SystemConfigAnalyzer,
-}
 
-SEVERITY_COLORS = {
-    "critical": "#dc3545",
-    "high": "#fd7e14",
-    "medium": "#ffc107",
-    "low": "#28a745",
-    "info": "#6c757d",
-}
-
-# Human-readable category names
-CATEGORY_LABELS = {
-    "user_security": "User Security",
-    "sod": "SoD Conflicts",
-    "critical_access": "Critical Access",
-    "role_design": "Role Design",
-    "system_config": "System Config",
-}
-
-# What each category means in plain English
-CATEGORY_DESCRIPTIONS = {
-    "user_security": "User account risks: default accounts left unlocked, dormant accounts, users with SUPER group, accounts that never logged in",
-    "sod": "Segregation of Duties violations: users who have conflicting roles (e.g. can both create a purchase order AND approve it)",
-    "critical_access": "Users or roles with access to critical transactions (SE38, SU01, PFCG, SM49...) or dangerous authorization objects (S_DEVELOP, S_TABU_DIS)",
-    "role_design": "Roles that are over-provisioned (too many transactions) or over-shared (assigned to too many users)",
-    "system_config": "SAP system parameter settings that don't meet security baselines (password length, lockout thresholds, etc.)",
-}
-
-# Known SAP table names we accept for upload
-ACCEPTED_TABLES = {
-    "USR02": "User Master (accounts, lock status, login dates)",
-    "AGR_USERS": "Role-to-User Assignments",
-    "AGR_1251": "Authorization Values in Roles",
-    "AGR_TCODES": "Transaction-to-Role Assignments",
-    "AGR_DEFINE": "Role Definitions",
-    "AGR_AGRS": "Composite Role Hierarchy",
-    "USR41": "User Last Login Details",
-    "USH02": "User Change History",
-    "USR40": "Password Exclusion List",
-    "USOBT_C": "Auth Object Check Indicators (customer)",
-    "USOBX_C": "Auth Object Transaction Assignments (customer)",
-    "TSTC": "Transaction Code Catalog",
-    "TSTCT": "Transaction Code Descriptions",
-}
 
 st.set_page_config(
     page_title="SAP Security Posture Analyzer",
@@ -95,7 +44,7 @@ st.set_page_config(
 @st.cache_resource
 def load_infrastructure():
     """Load registries and compliance — cached across reruns."""
-    root = project_root
+    root = get_resource_root()
     cats = CategoryRegistry.load(root / "registries" / "categories.yaml")
     ets = EntityTypeRegistry.load(root / "registries" / "entity_types.yaml")
     cr = ComplianceRegistry.load(root / "compliance")
@@ -103,134 +52,11 @@ def load_infrastructure():
     return cats, ets, cr, rules
 
 
-def _identify_table(
-    filename: str,
-    file_buffer: io.BytesIO | None = None,
-) -> tuple[str | None, str, "ClassificationResult | None"]:
-    """Identify which SAP table a file represents.
-
-    Returns (table_name, detection_tier, classification_result).
-    detection_tier: "filename", "se16", "heuristic", "content_auto",
-                    "content_ambiguous", or "unknown".
-    classification_result: populated only for content-classified files.
-    """
-    from sap_security_analyzer.parsers.content_classifier import (
-        ClassificationResult,
-        classify_dataframe,
-    )
-    from sap_security_analyzer.parsers.column_mapper import map_columns
-
-    stem = Path(filename).stem.upper()
-
-    # 1. Exact match
-    if stem in ACCEPTED_TABLES:
-        return stem, "filename", None
-
-    # 2. Table name in filename
-    for table in ACCEPTED_TABLES:
-        if table in stem:
-            return table, "filename", None
-
-    # 3-4. SE16 metadata + column-header heuristic via shared function
-    if file_buffer is not None:
-        from sap_security_analyzer.parsers.excel_parser import (
-            detect_table_name,
-            identify_table_from_file,
-            parse_excel,
-        )
-
-        file_buffer.seek(0)
-        detected = detect_table_name(file_buffer)
-        file_buffer.seek(0)
-        if detected and detected in ACCEPTED_TABLES:
-            return detected, "se16", None
-
-        # Write to temp file for deeper detection
-        suffix = Path(filename).suffix or ".xlsx"
-        try:
-            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-                file_buffer.seek(0)
-                tmp.write(file_buffer.read())
-                tmp_path = Path(tmp.name)
-            file_buffer.seek(0)
-
-            # Try column-header heuristic first (layer 4 only)
-            from sap_security_analyzer.parsers.excel_parser import TABLE_SIGNATURES
-            import openpyxl
-
-            try:
-                wb = openpyxl.load_workbook(str(tmp_path), read_only=True)
-                ws = wb.active
-                rows = list(ws.iter_rows(values_only=True, max_row=7))
-                wb.close()
-                all_values = set()
-                for row in rows:
-                    for cell in row:
-                        if cell:
-                            all_values.add(str(cell).strip().upper())
-                best_match = None
-                best_score = 0
-                for table, sig_cols in TABLE_SIGNATURES.items():
-                    matched = sig_cols & all_values
-                    score = len(matched) / len(sig_cols)
-                    if score > best_score and score >= 0.5:
-                        best_score = score
-                        best_match = table
-                if best_match:
-                    tmp_path.unlink(missing_ok=True)
-                    return best_match, "heuristic", None
-            except Exception:
-                pass
-
-            # 5. Content-based classification
-            try:
-                df = parse_excel(tmp_path)
-                results = classify_dataframe(df)
-                tmp_path.unlink(missing_ok=True)
-
-                if results:
-                    best = results[0]
-                    table = best.canonical_table
-                    if table in ACCEPTED_TABLES or table == "SYSTEM_PARAMS":
-                        if best.tier == "auto_accept":
-                            return table, "content_auto", best
-                        elif best.tier == "ambiguous":
-                            return table, "content_ambiguous", best
-            except Exception:
-                tmp_path.unlink(missing_ok=True)
-
-        except Exception:
-            pass
-
-    return None, "unknown", None
-
-
-def run_scan_on_store(store: DataStore, cats, ets, cr, rules_by_cat, label: str = ""):
-    """Run a fresh scan on a DataStore and return (scan, findings, groups, store)."""
-    with tempfile.TemporaryDirectory() as tmpdir:
-        db_path = Path(tmpdir) / "scan.db"
-        repo = SQLiteRepository(db_path)
-        repo.initialize()
-
-        analyzers = []
-        for name, cls in ANALYZER_CLASSES.items():
-            rules = rules_by_cat.get(name, [])
-            analyzers.append(cls(rules=rules))
-
-        engine = ScanEngine(analyzers, repo, cr)
-        scan = engine.run_scan(store, source_label=label)
-        findings = repo.get_findings_for_scan(scan.scan_id)
-        groups = group_findings_by_rule(findings)
-        repo.close()
-
-    return scan, findings, groups
-
-
-def _run_and_store(store, cats, ets, cr, rules_by_cat, label):
+def _run_and_store(store, cr, rules_by_cat, label):
     """Run scan, store results in session state, rerun."""
     meta = store.snapshot_metadata
     scan, findings, groups = run_scan_on_store(
-        store, cats, ets, cr, rules_by_cat, label=label
+        store, cr, rules_by_cat, label=label
     )
     st.session_state.scan_results = (scan, findings, groups)
     st.session_state.scan_meta = meta
@@ -319,7 +145,6 @@ def render_upload_page(cats, ets, cr, rules_by_cat):
             raw_bytes = uf.read()
             buf = io.BytesIO(raw_bytes)
             suffix = Path(uf.name).suffix.lower()
-            import sys; print(f"[DEBUG] Processing upload: {uf.name} ({len(raw_bytes)} bytes, suffix={suffix})", file=sys.stderr)
 
             # Handle JSON files as system parameters directly
             if suffix == ".json":
@@ -332,16 +157,13 @@ def render_upload_page(cats, ets, cr, rules_by_cat):
                         f"**{uf.name}** — Detected as **System Parameters** "
                         f"({len(json_params)} parameters)"
                     )
-                    import sys; print(f"[DEBUG] -> JSON params: {len(json_params)} loaded", file=sys.stderr)
                 except Exception as e:
                     st.error(f"Failed to parse {uf.name}: {e}")
-                    import sys; print(f"[DEBUG] -> JSON parse error: {e}", file=sys.stderr)
                 continue
 
             # Auto-detect table
-            table_name, tier, cls_result = _identify_table(uf.name, file_buffer=buf)
+            table_name, tier, cls_result = identify_table(uf.name, file_buffer=buf)
             buf.seek(0)
-            import sys; print(f"[DEBUG] -> Detected: table={table_name}, tier={tier}", file=sys.stderr)
 
             # Override dropdown for ambiguous or user choice
             override_key = f"override_{uf.name}"
@@ -398,7 +220,6 @@ def render_upload_page(cats, ets, cr, rules_by_cat):
                 "select a table type from the dropdown to include."
             )
 
-        import sys; print(f"[DEBUG] table_map keys: {list(table_map.keys())}, json_params: {json_params is not None}", file=sys.stderr)
         if table_map or json_params:
             if st.button("Run Security Scan", type="primary", use_container_width=True):
                 # Verify buffers have data before returning
@@ -406,12 +227,11 @@ def render_upload_page(cats, ets, cr, rules_by_cat):
                     tbuf.seek(0)
                     sz = len(tbuf.read())
                     tbuf.seek(0)
-                    import sys; print(f"[DEBUG] Scan triggered — {tname}: {sz} bytes in buffer", file=sys.stderr)
                 return table_map, json_params, scan_label, classification_map
     else:
         # No files uploaded — offer sample data as alternative
         st.markdown("---")
-        sample_dir = project_root / "data"
+        sample_dir = get_resource_root() / "data"
         has_sample = (sample_dir / "exports").exists() and any((sample_dir / "exports").glob("*.xlsx"))
 
         if has_sample:
@@ -424,7 +244,7 @@ def render_upload_page(cats, ets, cr, rules_by_cat):
             if st.button("Run Demo Scan with Sample Data", use_container_width=True):
                 with st.spinner("Running security scan on sample data..."):
                     store = DataStore.load_from_directory(sample_dir)
-                    _run_and_store(store, cats, ets, cr, rules_by_cat, label="Sample data scan")
+                    _run_and_store(store, cr, rules_by_cat, label="Sample data scan")
 
     return None, None, None, None
 
@@ -484,7 +304,7 @@ def main():
         if page == "Overview":
             render_overview(scan, findings, groups, severity_counts, category_counts, cr)
         elif page == "Compliance":
-            render_compliance(findings, cr)
+            render_compliance(scan, cr)
         else:
             category_map = {
                 "User Security": "user_security",
@@ -509,7 +329,7 @@ def main():
                 )
                 meta = store.snapshot_metadata
                 scan, findings, groups = run_scan_on_store(
-                    store, cats, ets, cr, rules_by_cat, label=scan_label or ""
+                    store, cr, rules_by_cat, label=scan_label or ""
                 )
 
             st.session_state.scan_results = (scan, findings, groups)
@@ -521,6 +341,23 @@ def render_overview(scan, findings, groups, severity_counts, category_counts, cr
     st.title("Security Posture Overview")
 
     meta = st.session_state.scan_meta
+    risk = scan.findings_summary.get("risk", {})
+    attack_paths = scan.findings_summary.get("attack_paths", [])
+
+    if risk:
+        risk_cols = st.columns(4)
+        risk_cols[0].metric("Posture Score", f"{risk.get('posture_score', 0):.1f}/100")
+        risk_cols[1].metric("Posture Band", str(risk.get("posture_band", "n/a")).title())
+        risk_cols[2].metric("P0 Findings", risk.get("priority_counts", {}).get("P0", 0))
+        risk_cols[3].metric("Attack Paths", len(attack_paths))
+
+    if attack_paths:
+        st.error("**Correlated attack paths requiring prioritized containment:**")
+        for path in attack_paths[:5]:
+            st.markdown(
+                f"- **[{path['priority']}] {path['user_id']}** — {path['title']} "
+                f"(risk {path['score']:.1f}). {path['recommended_action']}"
+            )
 
     # --- How Your Files Feed Into The Analysis ---
     # Which SAP table feeds which analysis category
@@ -740,76 +577,43 @@ def render_category(category_id, page_title, findings, groups):
             st.dataframe(rows, use_container_width=True, height=min(500, 40 + 35 * len(rows)))
 
 
-def render_compliance(findings, cr):
+def render_compliance(scan, cr):
     st.title("Compliance Posture")
     st.markdown(
-        "*Maps security findings to industry compliance frameworks. "
-        "FAIL = open findings exist for that control. "
-        "UNTESTED = no rule currently checks that control.*"
+        "*PASS = evaluated mapped rules produced no open findings. "
+        "FAIL = at least one mapped rule produced an open finding. "
+        "UNTESTED = no evaluated rule maps to the control.*"
     )
 
+    compliance = scan.findings_summary.get("compliance", {})
     for fw_id in cr.all_enabled_frameworks():
-        catalog = cr.get_catalog(fw_id)
-        if not catalog:
+        framework = compliance.get(fw_id)
+        if not framework:
             continue
 
         st.markdown("---")
-        st.subheader(f"{catalog.name} v{catalog.version}")
-
-        # Calculate per-control status
-        control_findings: dict[str, list[Finding]] = {}
-        for f in findings:
-            for c in f.compliance.controls:
-                if c.framework == fw_id:
-                    control_findings.setdefault(c.control_id, []).append(f)
-
-        applicable = catalog.applicable_controls
-        pass_count = 0
-        fail_count = 0
-        untested_count = 0
-
+        st.subheader(f"{framework['name']} v{framework['version']}")
         rows = []
-        for ctrl in applicable:
-            ctrl_findings = control_findings.get(ctrl.id, [])
-            if not ctrl_findings:
-                has_mapping = ctrl.id in control_findings
-                if has_mapping:
-                    status = "PASS"
-                    pass_count += 1
-                else:
-                    status = "UNTESTED"
-                    untested_count += 1
-            else:
-                open_findings = [
-                    f for f in ctrl_findings
-                    if f.lifecycle.state.value in ("open", "acknowledged", "in_progress")
-                ]
-                if open_findings:
-                    status = "FAIL"
-                    fail_count += 1
-                else:
-                    status = "PASS"
-                    pass_count += 1
-
+        for ctrl in framework.get("controls", []):
+            status = str(ctrl.get("status", "untested")).upper()
             status_icon = {"PASS": "🟢", "FAIL": "🔴", "UNTESTED": "⚪"}.get(status, "")
             rows.append({
                 "Status": f"{status_icon} {status}",
-                "Control": ctrl.id,
-                "Name": ctrl.name,
-                "Category": ctrl.category,
-                "Findings": len(ctrl_findings),
+                "Control": ctrl.get("id", ""),
+                "Name": ctrl.get("name", ""),
+                "Category": ctrl.get("category", ""),
+                "Mapped Rules": ", ".join(ctrl.get("mapped_rule_ids", [])) or "—",
+                "Findings": ctrl.get("finding_count", 0),
             })
 
-        mapped = pass_count + fail_count
-        total_applicable = len(applicable)
-        score = (pass_count / mapped * 100) if mapped > 0 else 0
-        coverage = (mapped / total_applicable * 100) if total_applicable > 0 else 0
-
         cols = st.columns(4)
-        cols[0].metric("Compliance Score", f"{score:.0f}%")
-        cols[1].metric("Coverage", f"{coverage:.0f}%")
-        cols[2].metric("Pass / Fail", f"{pass_count} / {fail_count}")
-        cols[3].metric("Untested", untested_count)
+        cols[0].metric("Compliance Score", f"{framework.get('score', 0):.0f}%")
+        cols[1].metric("Coverage", f"{framework.get('coverage', 0):.0f}%")
+        cols[2].metric(
+            "Pass / Fail",
+            f"{framework.get('passed', 0)} / {framework.get('failed', 0)}",
+        )
+        cols[3].metric("Untested", framework.get("untested", 0))
 
         st.dataframe(rows, use_container_width=True, height=min(500, 40 + 35 * len(rows)))
 

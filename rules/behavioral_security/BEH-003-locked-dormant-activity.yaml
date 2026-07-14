@@ -1,0 +1,49 @@
+id: BEH-003
+version: 1.0.0
+enabled: true
+title: "Activity by a locked or dormant SAP account"
+description: "A successful event was observed for an identity whose current user-master state is locked or whose recorded login history indicates prolonged inactivity."
+severity: critical
+severity_score: 92
+category: behavioral_security
+subcategory: identity_anomaly
+applies_to: security_event
+required_tables: [SAL_EVENTS]
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.behavioral_detectors
+  class: LockedOrDormantAccountActivityDetector
+  config:
+    dormancy_days: 90
+finding_template:
+  title: "Suspicious activity by {user_id}: {reasons}"
+  evidence_fields: [event_id, timestamp, user_id, source_ip, transaction, event_type, outcome]
+remediation:
+  summary: "Contain {user_id} and reconcile the observed event with the authoritative SAP user state."
+  steps:
+    - "Verify whether the account state changed after the export snapshot"
+    - "Investigate credential misuse, shared identities, and log forwarding integrity"
+    - "Revoke unauthorized access and correct identity lifecycle controls"
+  estimated_effort: medium
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: PR.AA-01
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.5.18
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-03
+    relevance: primary
+  - framework: COBIT_2019
+    control_id: DSS05.04
+    relevance: primary
+tags: [identity_lifecycle, dormant_account, locked_account, telemetry]
+
+# Rule-pack engineering metadata
+data_sources: [SAL_EVENTS]
+minimum_sap_release: "ECC 6.0 EHP8 / S/4HANA 1909"
+confidence: 0.85
+false_positive_guidance: "Validate approved emergency access, documented compensating controls, and time-bound business exceptions before closure."
+owner: "sap-security-content"
+deprecated: false

@@ -5,40 +5,47 @@ from __future__ import annotations
 import io
 import json
 import logging
-import tempfile
-from collections import Counter
+import os
+import time
+import uuid
+from contextlib import asynccontextmanager
+from collections import Counter, defaultdict, deque
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, UploadFile, Form, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from sap_security_analyzer.paths import get_resource_root
 
 logger = logging.getLogger(__name__)
 
 # Project paths
 _HERE = Path(__file__).parent
-_PROJECT_ROOT = _HERE.parent.parent
+_PROJECT_ROOT = get_resource_root()
 _TEMPLATES_DIR = _HERE / "templates"
 _STATIC_DIR = _HERE / "static"
 
-# Reuse constants from dashboard
-from sap_security_analyzer.dashboard.app import (
+from sap_security_analyzer.services.scan_service import (
     ACCEPTED_TABLES,
     ANALYZER_CLASSES,
-    CATEGORY_LABELS,
     CATEGORY_DESCRIPTIONS,
-    SEVERITY_COLORS,
-    _identify_table,
+    CATEGORY_LABELS,
+    identify_table,
     run_scan_on_store,
 )
+from sap_security_analyzer import __version__
 from sap_security_analyzer.compliance.loader import ComplianceRegistry
+from sap_security_analyzer.connectors.base import build_manifest
 from sap_security_analyzer.engine.rule_loader import load_rules
-from sap_security_analyzer.model.finding import Finding
-from sap_security_analyzer.model.finding_group import group_findings_by_rule
 from sap_security_analyzer.model.registry import CategoryRegistry, EntityTypeRegistry
-from sap_security_analyzer.parsers.data_store import DataStore
-from sap_security_analyzer.reporting.html_report import generate_html_report, generate_pdf_report
+from sap_security_analyzer.parsers.data_store import DataStore, MAX_INPUT_FILE_BYTES
+from sap_security_analyzer.persistence.repository import SQLiteRepository
+from sap_security_analyzer.model.enums import LifecycleState
+from sap_security_analyzer.model.finding_group import group_findings_by_rule
+from sap_security_analyzer.reporting.html_report import generate_pdf_report
 
 # ---------------------------------------------------------------------------
 # Infrastructure (loaded once at startup)
@@ -49,8 +56,28 @@ _ets: EntityTypeRegistry | None = None
 _cr: ComplianceRegistry | None = None
 _rules_by_cat: dict[str, list] | None = None
 
-# In-memory scan result store (single-user; no persistence needed)
+# Small report cache backed by a durable SQLite repository.
 _scan_store: dict[str, dict[str, Any]] = {}
+_repository: SQLiteRepository | None = None
+_rate_windows: dict[str, deque[float]] = defaultdict(deque)
+_request_metrics: Counter = Counter()
+
+
+def _api_db_path() -> Path:
+    override = os.environ.get("SAP_SECURITY_ANALYZER_API_DB") or os.environ.get("SAP_SECURITY_ANALYZER_DB")
+    if override:
+        path = Path(override).expanduser().resolve()
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
+        path = (base / "sap-security-analyzer" / "api-scans.db").resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _repo() -> SQLiteRepository:
+    if _repository is None:
+        raise RuntimeError("API repository is not initialized")
+    return _repository
 
 
 def _load_infra() -> tuple:
@@ -67,15 +94,118 @@ def _load_infra() -> tuple:
 # FastAPI App
 # ---------------------------------------------------------------------------
 
-app = FastAPI(title="SAP Security Posture Analyzer", version="1.0.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    global _repository
+    _load_infra()
+    _repository = SQLiteRepository(_api_db_path())
+    _repository.initialize()
+    try:
+        yield
+    finally:
+        if _repository is not None:
+            _repository.close()
+            _repository = None
+
+
+app = FastAPI(
+    title="SAP Security Posture Analyzer",
+    version=__version__,
+    lifespan=lifespan,
+)
 
 # Mount static files
 app.mount("/static", StaticFiles(directory=str(_STATIC_DIR)), name="static")
 
 
-@app.on_event("startup")
-async def startup():
-    _load_infra()
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+    api_key = os.environ.get("SAP_SECURITY_ANALYZER_API_KEY", "")
+    if api_key and request.url.path.startswith("/api/"):
+        supplied = request.headers.get("X-API-Key", "")
+        if not supplied or not __import__("hmac").compare_digest(supplied, api_key):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Invalid or missing API key", "request_id": request_id},
+                headers={"X-Request-ID": request_id},
+            )
+
+    try:
+        limit = max(1, int(os.environ.get("SAP_SECURITY_ANALYZER_RATE_LIMIT_PER_MINUTE", "120")))
+    except ValueError:
+        limit = 120
+    client = request.client.host if request.client else "unknown"
+    window = _rate_windows[client]
+    now = time.monotonic()
+    while window and now - window[0] > 60:
+        window.popleft()
+    if len(window) >= limit:
+        return JSONResponse(
+            status_code=429,
+            content={"detail": "Rate limit exceeded", "request_id": request_id},
+            headers={"Retry-After": "60", "X-Request-ID": request_id},
+        )
+    window.append(now)
+
+    started = time.perf_counter()
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+        "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; "
+        "connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+    )
+    response.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/api/") else "no-cache"
+    _request_metrics["requests_total"] += 1
+    _request_metrics[f"status_{response.status_code}"] += 1
+    _request_metrics[f"method_{request.method}"] += 1
+    logger.info(
+        "request method=%s path=%s status=%s duration_ms=%.1f request_id=%s",
+        request.method, request.url.path, response.status_code,
+        (time.perf_counter() - started) * 1000, request_id,
+    )
+    return response
+
+
+
+
+# ---------------------------------------------------------------------------
+# Safe upload handling
+# ---------------------------------------------------------------------------
+
+MAX_UPLOAD_FILES = 20
+MAX_TOTAL_UPLOAD_BYTES = 200 * 1024 * 1024
+_ALLOWED_UPLOAD_SUFFIXES = {".xlsx", ".xls", ".csv", ".tsv", ".json"}
+
+
+async def _read_upload_limited(upload: UploadFile) -> bytes:
+    """Read an upload without accepting an unbounded request body."""
+    suffix = Path(upload.filename or "").suffix.lower()
+    if suffix not in _ALLOWED_UPLOAD_SUFFIXES:
+        raise HTTPException(status_code=415, detail=f"Unsupported file type: {suffix or 'unknown'}")
+
+    content = bytearray()
+    while chunk := await upload.read(1024 * 1024):
+        content.extend(chunk)
+        if len(content) > MAX_INPUT_FILE_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"{upload.filename} exceeds the {MAX_INPUT_FILE_BYTES // (1024 * 1024)} MiB limit",
+            )
+    return bytes(content)
+
+
+def _validate_upload_count(files: list[UploadFile]) -> None:
+    if len(files) > MAX_UPLOAD_FILES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Too many files: {len(files)} supplied, limit is {MAX_UPLOAD_FILES}",
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -87,6 +217,28 @@ async def serve_spa():
     """Serve the single-page application shell."""
     html_path = _TEMPLATES_DIR / "index.html"
     return HTMLResponse(content=html_path.read_text(encoding="utf-8"))
+
+
+@app.get("/api/health")
+async def health():
+    """Return a non-sensitive liveness/readiness response."""
+    repository_ready = _repository is not None
+    return {
+        "status": "ok" if repository_ready else "degraded",
+        "version": __version__,
+        "repository_ready": repository_ready,
+        "rules_loaded": _rules_by_cat is not None,
+    }
+
+
+@app.get("/api/metrics")
+async def metrics():
+    """Return bounded process-local operational counters."""
+    return {
+        "requests": dict(_request_metrics),
+        "cached_reports": len(_scan_store),
+        "rate_limit_clients": len(_rate_windows),
+    }
 
 
 @app.get("/api/info")
@@ -140,7 +292,7 @@ async def get_details():
         analyzer_instance = cls(rules=rules_by_cat.get(name, []))
         required = []
         try:
-            required = analyzer_instance.required_tables()
+            required = analyzer_instance.required_tables
         except Exception:
             pass
         analyzers_out.append({
@@ -183,9 +335,14 @@ async def get_details():
 @app.post("/api/detect")
 async def detect_files(files: list[UploadFile] = File(...)):
     """Detect which SAP table each uploaded file represents."""
+    _validate_upload_count(files)
     results = []
+    total_bytes = 0
     for uf in files:
-        raw = await uf.read()
+        raw = await _read_upload_limited(uf)
+        total_bytes += len(raw)
+        if total_bytes > MAX_TOTAL_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Combined upload exceeds 200 MiB limit")
         buf = io.BytesIO(raw)
         suffix = Path(uf.filename or "").suffix.lower()
 
@@ -214,7 +371,7 @@ async def detect_files(files: list[UploadFile] = File(...)):
             continue
 
         # Excel/CSV → table detection
-        table_name, tier, cls_result = _identify_table(uf.filename, file_buffer=buf)
+        table_name, tier, cls_result = identify_table(uf.filename, file_buffer=buf)
 
         confidence = {
             "filename": 1.0,
@@ -246,6 +403,8 @@ async def detect_files(files: list[UploadFile] = File(...)):
 async def run_scan(
     files: list[UploadFile] = File(...),
     overrides: str = Form(default="{}"),
+    source_system: str = Form(default=""),
+    client: str = Form(default=""),
 ):
     """Run a full security scan on uploaded files.
 
@@ -253,18 +412,31 @@ async def run_scan(
     for cases where auto-detect was wrong or ambiguous.
     """
     cats, ets, cr, rules_by_cat = _load_infra()
+    _validate_upload_count(files)
 
     try:
-        override_map: dict[str, str] = json.loads(overrides)
-    except (json.JSONDecodeError, TypeError):
-        override_map = {}
+        parsed_overrides = json.loads(overrides)
+        if not isinstance(parsed_overrides, dict):
+            raise ValueError("overrides must be a JSON object")
+        override_map: dict[str, str] = {
+            str(name): str(table) for name, table in parsed_overrides.items()
+        }
+    except (json.JSONDecodeError, TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid overrides: {exc}") from exc
 
     table_map: dict[str, io.BytesIO] = {}
     classification_map: dict[str, Any] = {}
+    source_names: dict[str, str] = {}
     json_params = None
+    json_params_raw: bytes | None = None
+    json_params_name = "system_params.json"
+    total_bytes = 0
 
     for uf in files:
-        raw = await uf.read()
+        raw = await _read_upload_limited(uf)
+        total_bytes += len(raw)
+        if total_bytes > MAX_TOTAL_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Combined upload exceeds 200 MiB limit")
         buf = io.BytesIO(raw)
         suffix = Path(uf.filename or "").suffix.lower()
 
@@ -277,18 +449,29 @@ async def run_scan(
                 data = json.load(buf)
                 from sap_security_analyzer.parsers.normalizer import normalize_parameters_json
                 json_params = normalize_parameters_json(data)
+                json_params_raw = raw
+                json_params_name = uf.filename or "system_params.json"
             except Exception as e:
                 logger.warning("Failed to parse JSON %s: %s", uf.filename, e)
             continue
 
         if forced_table:
+            forced_table = forced_table.upper()
+            if forced_table not in ACCEPTED_TABLES and forced_table != "SYSTEM_PARAMS":
+                raise HTTPException(status_code=400, detail=f"Unsupported table override: {forced_table}")
+            if forced_table in table_map:
+                raise HTTPException(status_code=400, detail=f"Duplicate upload for table {forced_table}")
             buf.seek(0)
             table_map[forced_table] = buf
+            source_names[forced_table] = uf.filename or forced_table
         else:
-            table_name, tier, cls_result = _identify_table(uf.filename, file_buffer=buf)
+            table_name, tier, cls_result = identify_table(uf.filename, file_buffer=buf)
             buf.seek(0)
             if table_name:
+                if table_name in table_map:
+                    raise HTTPException(status_code=400, detail=f"Duplicate upload for table {table_name}")
                 table_map[table_name] = buf
+                source_names[table_name] = uf.filename or table_name
                 if cls_result:
                     classification_map[table_name] = cls_result
 
@@ -300,10 +483,27 @@ async def run_scan(
         table_map or {},
         system_params=json_params,
         classification_results=classification_map,
+        source_names=source_names,
+        system_params_source_name=json_params_name,
+        system_params_raw_bytes=json_params_raw,
+        source_system=source_system.strip()[:100],
+        client=client.strip()[:10],
     )
     meta = store.snapshot_metadata
+    manifest = build_manifest(
+        "web_upload",
+        store,
+        source_system=store.source_context.get("source_system", ""),
+        client=store.source_context.get("client", ""),
+        metadata={"uploaded_files": len(files)},
+    )
     scan, findings, groups = run_scan_on_store(
-        store, cats, ets, cr, rules_by_cat, label="Web scan"
+        store,
+        cr,
+        rules_by_cat,
+        label="Web scan",
+        repository=_repo(),
+        connector_manifest=manifest.to_dict(),
     )
 
     # Store results for report download
@@ -312,6 +512,8 @@ async def run_scan(
         "findings": findings,
         "groups": groups,
     }
+    while len(_scan_store) > 20:
+        _scan_store.pop(next(iter(_scan_store)))
 
     severity_counts = Counter(f.severity.value for f in findings)
     category_counts = Counter(f.category for f in findings)
@@ -323,11 +525,7 @@ async def run_scan(
             "status": scan.status.value,
             "started_at": scan.started_at.isoformat(),
             "completed_at": scan.completed_at.isoformat() if scan.completed_at else None,
-            "findings_summary": {
-                "total": len(findings),
-                "by_severity": dict(severity_counts),
-                "by_category": dict(category_counts),
-            },
+            "findings_summary": scan.findings_summary,
         },
         "snapshot": {
             "tables_present": meta.tables_present if meta else [],
@@ -352,6 +550,13 @@ async def run_scan(
                         "entity_name": f.subject.entity_name,
                         "title": f.title,
                         "facts": f.evidence.facts,
+                        "risk": {
+                            "score": f.risk.score,
+                            "priority": f.risk.priority,
+                            "band": f.risk.band,
+                            "confidence": f.risk.confidence,
+                            "factors": list(f.risk.factors),
+                        },
                         "compliance_controls": [
                             {
                                 "framework": c.framework,
@@ -367,10 +572,98 @@ async def run_scan(
             }
             for g in groups
         ],
-        "compliance": _build_compliance_response(findings, cr),
+        "compliance": scan.findings_summary.get("compliance", {}),
     }
 
     return response
+
+
+class WorkflowUpdate(BaseModel):
+    actor: str = Field(min_length=1, max_length=200)
+    state: LifecycleState | None = None
+    owner: str | None = Field(default=None, max_length=200)
+    due_date: str | None = None
+    ticket_reference: str | None = Field(default=None, max_length=500)
+    mitigation: str | None = Field(default=None, max_length=5000)
+    exception_justification: str | None = Field(default=None, max_length=5000)
+    exception_expires_at: str | None = None
+    approved_by: str | None = Field(default=None, max_length=200)
+    resolution_verified: bool = False
+    note: str | None = Field(default=None, max_length=5000)
+
+
+@app.get("/api/scans")
+async def list_scans(limit: int = 25):
+    limit = max(1, min(limit, 100))
+    return {
+        "scans": [
+            {
+                "scan_id": scan.scan_id,
+                "started_at": scan.started_at.isoformat(),
+                "completed_at": scan.completed_at.isoformat() if scan.completed_at else None,
+                "status": scan.status.value,
+                "source_label": scan.source_label,
+                "summary": scan.findings_summary,
+            }
+            for scan in _repo().list_scans(limit=limit)
+        ]
+    }
+
+
+@app.get("/api/scans/{scan_id}")
+async def get_scan(scan_id: str):
+    scan = _repo().get_scan(scan_id)
+    if scan is None:
+        raise HTTPException(status_code=404, detail="Scan not found")
+    findings = _repo().get_findings_for_scan(scan_id)
+    return {
+        "scan": {
+            "scan_id": scan.scan_id,
+            "status": scan.status.value,
+            "started_at": scan.started_at.isoformat(),
+            "completed_at": scan.completed_at.isoformat() if scan.completed_at else None,
+            "input_fingerprint": scan.input_fingerprint,
+            "source_label": scan.source_label,
+            "summary": scan.findings_summary,
+        },
+        "findings": [finding.to_dict() for finding in findings],
+    }
+
+
+@app.get("/api/findings/{finding_id}")
+async def get_finding(finding_id: str):
+    finding = _repo().get_finding(finding_id)
+    if finding is None:
+        raise HTTPException(status_code=404, detail="Finding not found")
+    return {
+        "finding": finding.to_dict(),
+        "workflow_events": _repo().get_workflow_events(finding_id),
+    }
+
+
+@app.patch("/api/findings/{finding_id}/workflow")
+async def update_finding_workflow(finding_id: str, update: WorkflowUpdate):
+    try:
+        finding = _repo().update_workflow(
+            finding_id,
+            update.actor,
+            state=update.state.value if update.state else None,
+            owner=update.owner,
+            due_date=update.due_date,
+            ticket_reference=update.ticket_reference,
+            mitigation=update.mitigation,
+            exception_justification=update.exception_justification,
+            exception_expires_at=update.exception_expires_at,
+            approved_by=update.approved_by,
+            resolution_verified=update.resolution_verified,
+            note=update.note,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {
+        "finding": finding.to_dict(),
+        "workflow_events": _repo().get_workflow_events(finding_id),
+    }
 
 
 @app.get("/api/report/{scan_id}")
@@ -379,13 +672,21 @@ async def download_report(scan_id: str):
     cats, ets, cr, rules_by_cat = _load_infra()
 
     stored = _scan_store.get(scan_id)
-    if not stored:
-        raise HTTPException(status_code=404, detail="Scan not found")
+    if stored:
+        scan = stored["scan"]
+        findings = stored["findings"]
+        groups = stored["groups"]
+    else:
+        scan = _repo().get_scan(scan_id)
+        if scan is None:
+            raise HTTPException(status_code=404, detail="Scan not found")
+        findings = _repo().get_findings_for_scan(scan_id)
+        groups = group_findings_by_rule(findings)
 
     pdf_bytes = generate_pdf_report(
-        stored["scan"],
-        stored["findings"],
-        stored["groups"],
+        scan,
+        findings,
+        groups,
         cr,
     )
     return Response(
@@ -393,80 +694,3 @@ async def download_report(scan_id: str):
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="sap_security_report_{scan_id[:8]}.pdf"'},
     )
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-def _build_compliance_response(
-    findings: list[Finding],
-    cr: ComplianceRegistry,
-) -> dict[str, Any]:
-    """Build the compliance section of the scan response."""
-    result = {}
-
-    for fw_id in cr.all_enabled_frameworks():
-        catalog = cr.get_catalog(fw_id)
-        if not catalog:
-            continue
-
-        # Map control_id → findings that reference it
-        control_findings: dict[str, list[Finding]] = {}
-        for f in findings:
-            for c in f.compliance.controls:
-                if c.framework == fw_id:
-                    control_findings.setdefault(c.control_id, []).append(f)
-
-        applicable = catalog.applicable_controls
-        pass_count = 0
-        fail_count = 0
-        untested_count = 0
-        controls_out = []
-
-        for ctrl in applicable:
-            ctrl_findings = control_findings.get(ctrl.id, [])
-            if not ctrl_findings:
-                # No findings reference this control → untested (no rule maps to it)
-                if ctrl.id in control_findings:
-                    status = "pass"
-                    pass_count += 1
-                else:
-                    status = "untested"
-                    untested_count += 1
-            else:
-                open_findings = [
-                    f for f in ctrl_findings
-                    if f.lifecycle.state.value in ("open", "acknowledged", "in_progress")
-                ]
-                if open_findings:
-                    status = "fail"
-                    fail_count += 1
-                else:
-                    status = "pass"
-                    pass_count += 1
-
-            controls_out.append({
-                "id": ctrl.id,
-                "name": ctrl.name,
-                "category": ctrl.category,
-                "status": status,
-                "finding_count": len(ctrl_findings),
-            })
-
-        mapped = pass_count + fail_count
-        score = (pass_count / mapped * 100) if mapped > 0 else 0.0
-
-        result[fw_id] = {
-            "name": catalog.name,
-            "version": catalog.version,
-            "total_applicable": len(applicable),
-            "tested": mapped,
-            "passed": pass_count,
-            "failed": fail_count,
-            "untested": untested_count,
-            "score": round(score, 1),
-            "controls": controls_out,
-        }
-
-    return result

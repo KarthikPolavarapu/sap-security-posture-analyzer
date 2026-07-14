@@ -1,7 +1,7 @@
 # Rule Definition Format — SAP Security Posture Analyzer
 
-**Status:** v1 design lock
-**Owner:** Karthik
+**Status:** v2.1 current contract
+**Owner:** Project maintainers
 **Purpose:** Defines the YAML format used to declare detection rules. Every check — user security, SoD, critical access, role design, system config — is expressed as a rule file conforming to this schema.
 
 ---

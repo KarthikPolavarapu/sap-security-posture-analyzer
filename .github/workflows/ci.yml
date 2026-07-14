@@ -1,0 +1,82 @@
+name: security-analyzer-ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12", "3.13"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install project
+        run: pip install -e ".[dev]"
+      - name: Compile source
+        run: python -m compileall -q sap_security_analyzer
+      - name: Static correctness checks
+        run: ruff check .
+      - name: Run tests
+        run: pytest -q
+      - name: Validate and lint rule pack
+        run: |
+          sap-analyzer validate-rules
+          sap-analyzer rules lint
+          sap-analyzer rules test --require-all-triggered
+      - name: End-to-end signed sample scan
+        env:
+          SAP_SECURITY_ANALYZER_MANIFEST_SIGNING_KEY: ci-test-key
+          SAP_SECURITY_ANALYZER_MANIFEST_SIGNING_KEY_ID: github-actions
+        run: |
+          sap-analyzer scan --connector mock --db /tmp/scans.db --format json --output artifacts/scan.json
+          sap-analyzer verify-manifest --report artifacts/scan.json
+          sap-analyzer scan --connector mock --db /tmp/scans.db --format sarif --output artifacts/sap-security.sarif
+          sap-analyzer graph --connector mock --output artifacts/authorization-graph.json
+          sap-analyzer benchmark --connector mock --runs 1 --output artifacts/benchmark.json
+      - name: Validate generated JSON
+        run: |
+          python -m json.tool artifacts/scan.json > /dev/null
+          python -m json.tool artifacts/sap-security.sarif > /dev/null
+          python -m json.tool artifacts/authorization-graph.json > /dev/null
+          python -m json.tool artifacts/benchmark.json > /dev/null
+      - uses: actions/upload-artifact@v4
+        if: matrix.python-version == '3.12'
+        with:
+          name: security-analyzer-artifacts
+          path: artifacts/
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Build wheel and source distribution
+        run: |
+          pip install build
+          python -m build
+      - name: Test installed wheel outside source tree
+        run: |
+          python -m venv /tmp/wheel-test
+          /tmp/wheel-test/bin/pip install dist/*.whl
+          cd /tmp
+          /tmp/wheel-test/bin/sap-analyzer --version
+          /tmp/wheel-test/bin/sap-analyzer validate-rules
+          /tmp/wheel-test/bin/sap-analyzer scan --connector mock --output /tmp/wheel-scan.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-distributions
+          path: dist/

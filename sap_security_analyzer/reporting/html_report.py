@@ -6,6 +6,7 @@ import html as html_mod
 from collections import Counter
 from datetime import datetime, timezone
 
+from sap_security_analyzer import __version__
 from sap_security_analyzer.compliance.loader import ComplianceRegistry
 from sap_security_analyzer.model.finding import Finding
 from sap_security_analyzer.model.finding_group import FindingGroup
@@ -25,6 +26,7 @@ CATEGORY_LABELS = {
     "critical_access": "Critical Access",
     "role_design": "Role Design",
     "system_config": "System Config",
+    "behavioral_security": "Behavioral Security",
 }
 
 
@@ -86,6 +88,11 @@ def generate_html_report(
     severity_counts = Counter(f.severity.value for f in findings)
     category_counts = Counter(f.category for f in findings)
     total = len(findings)
+    risk_summary = scan.findings_summary.get("risk", {})
+    posture_score = float(risk_summary.get("posture_score", 100.0))
+    attack_paths = scan.findings_summary.get("attack_paths", [])
+    evidence_manifest = scan.findings_summary.get("evidence_manifest", {})
+    graph_summary = scan.findings_summary.get("authorization_graph", {})
 
     severity_bars = _build_severity_bars(severity_counts, total)
     category_bars = _build_category_bars(category_counts)
@@ -94,6 +101,13 @@ def generate_html_report(
     findings_rows = ""
     for g in groups:
         sev = g.severity.value
+        grouped_findings = [f for f in findings if f.rule_id == g.rule_id]
+        max_risk = max((f.risk.score for f in grouped_findings), default=0.0)
+        priority = max(
+            (f.risk.priority for f in grouped_findings),
+            key=lambda p: {"P0": 4, "P1": 3, "P2": 2, "P3": 1, "P4": 0}.get(p, 0),
+            default="P4",
+        )
         findings_rows += f"""
         <tr>
             <td><span class="badge badge-{sev}">{sev.upper()}</span></td>
@@ -101,6 +115,7 @@ def generate_html_report(
             <td>{_esc(g.rule_title)}</td>
             <td>{_esc(CATEGORY_LABELS.get(g.category, g.category))}</td>
             <td style="text-align:center">{g.total_count}</td>
+            <td style="text-align:center"><strong>{priority}</strong> / {max_risk:.1f}</td>
             <td>{_esc(g.remediation_summary)}</td>
         </tr>"""
 
@@ -120,7 +135,7 @@ def generate_html_report(
             </h3>
             <p style="color:#8b949e;margin-bottom:0.5rem"><strong>Remediation:</strong> {_esc(g.remediation_summary)}</p>
             <table>
-                <thead><tr><th>Entity</th><th>Type</th><th>Finding</th></tr></thead>
+                <thead><tr><th>Entity</th><th>Type</th><th>Risk</th><th>Finding</th></tr></thead>
                 <tbody>"""
 
         for f in rule_findings[:30]:
@@ -128,11 +143,12 @@ def generate_html_report(
                 <tr>
                     <td><strong>{_esc(f.subject.entity_id)}</strong></td>
                     <td>{_esc(f.subject.entity_type)}</td>
+                    <td><strong>{_esc(f.risk.priority)}</strong> / {f.risk.score:.1f}</td>
                     <td>{_esc(f.title)}</td>
                 </tr>"""
 
         if len(rule_findings) > 30:
-            detail_sections += f'<tr><td colspan="3" style="color:#8b949e;text-align:center">... and {len(rule_findings) - 30} more</td></tr>'
+            detail_sections += f'<tr><td colspan="4" style="color:#8b949e;text-align:center">... and {len(rule_findings) - 30} more</td></tr>'
 
         detail_sections += "</tbody></table></div>"
 
@@ -141,6 +157,47 @@ def generate_html_report(
     for fw_id in compliance_registry.all_enabled_frameworks():
         catalog = compliance_registry.get_catalog(fw_id)
         if not catalog:
+            continue
+
+        framework_posture = scan.findings_summary.get("compliance", {}).get(fw_id)
+        if framework_posture:
+            ctrl_rows = ""
+            for ctrl in framework_posture.get("controls", []):
+                status = str(ctrl.get("status", "untested")).upper()
+                status_color = {
+                    "PASS": "#28a745",
+                    "FAIL": "#dc3545",
+                    "UNTESTED": "#8b949e",
+                }.get(status, "#8b949e")
+                ctrl_rows += f"""
+                <tr>
+                    <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:{status_color};margin-right:6px"></span>{status}</td>
+                    <td>{_esc(ctrl.get('id', ''))}</td>
+                    <td>{_esc(ctrl.get('name', ''))}</td>
+                    <td>{_esc(', '.join(ctrl.get('mapped_rule_ids', [])) or '—')}</td>
+                    <td style="text-align:center">{ctrl.get('finding_count', 0)}</td>
+                </tr>"""
+
+            score = float(framework_posture.get("score", 0))
+            pass_count = framework_posture.get("passed", 0)
+            fail_count = framework_posture.get("failed", 0)
+            untested_count = framework_posture.get("untested", 0)
+            coverage = float(framework_posture.get("coverage", 0))
+            compliance_sections += f"""
+            <div class="compliance-block">
+                <h3>{_esc(catalog.name)} v{_esc(catalog.version)}</h3>
+                <div style="display:flex;gap:2rem;margin:0.5rem 0 1rem">
+                    <div><span style="font-size:1.5rem;font-weight:700;color:{'#28a745' if score >= 80 else '#ffc107' if score >= 50 else '#dc3545'}">{score:.0f}%</span> <span style="color:#8b949e;font-size:0.8rem">score</span></div>
+                    <div><span style="font-size:1.2rem;font-weight:600">{coverage:.0f}%</span> <span style="color:#8b949e;font-size:0.8rem">coverage</span></div>
+                    <div><span style="font-size:1.2rem;font-weight:600">{pass_count}</span> <span style="color:#8b949e;font-size:0.8rem">pass</span></div>
+                    <div><span style="font-size:1.2rem;font-weight:600;color:#dc3545">{fail_count}</span> <span style="color:#8b949e;font-size:0.8rem">fail</span></div>
+                    <div><span style="font-size:1.2rem;font-weight:600;color:#8b949e">{untested_count}</span> <span style="color:#8b949e;font-size:0.8rem">untested</span></div>
+                </div>
+                <table>
+                    <thead><tr><th>Status</th><th>Control</th><th>Name</th><th>Mapped Rules</th><th>Findings</th></tr></thead>
+                    <tbody>{ctrl_rows}</tbody>
+                </table>
+            </div>"""
             continue
 
         control_findings: dict[str, list] = {}
@@ -197,6 +254,57 @@ def generate_html_report(
             </table>
         </div>"""
 
+    attack_path_rows = ""
+    for path in attack_paths[:20]:
+        attack_path_rows += f"""
+        <tr>
+            <td><strong>{_esc(path.get('priority', ''))}</strong></td>
+            <td>{_esc(path.get('user_id', ''))}</td>
+            <td style="text-align:center">{float(path.get('score', 0)):.1f}</td>
+            <td>{_esc(path.get('title', ''))}</td>
+            <td>{_esc(path.get('recommended_action', ''))}</td>
+        </tr>"""
+
+    if attack_path_rows:
+        attack_path_section = f"""
+        <table>
+            <thead><tr><th>Priority</th><th>User</th><th>Risk</th><th>Attack Path</th><th>Containment</th></tr></thead>
+            <tbody>{attack_path_rows}</tbody>
+        </table>"""
+    else:
+        attack_path_section = '<p style="color:#8b949e">No cross-domain attack paths detected.</p>'
+
+    artifact_rows = ""
+    for artifact in evidence_manifest.get("source_artifacts", [])[:50]:
+        artifact_rows += f"""
+        <tr>
+            <td>{_esc(artifact.get('table_name', ''))}</td>
+            <td>{int(artifact.get('row_count', 0))}</td>
+            <td>{_esc(artifact.get('connector_id', ''))}</td>
+            <td style="font-family:monospace;font-size:0.7rem">{_esc(artifact.get('sha256', ''))}</td>
+            <td>{_esc(artifact.get('source_uri', ''))}</td>
+        </tr>"""
+    evidence_section = f"""
+        <div class="charts">
+            <div class="chart-box">
+                <h4>Authorization Graph</h4>
+                <p><strong>{int(graph_summary.get('nodes', 0))}</strong> nodes and <strong>{int(graph_summary.get('edges', 0))}</strong> evidence-bearing edges</p>
+                <p style="color:#8b949e;margin-top:0.4rem">{_esc(graph_summary.get('by_relation', {}))}</p>
+            </div>
+            <div class="chart-box">
+                <h4>Reproducibility</h4>
+                <p style="font-family:monospace;font-size:0.72rem">Dataset: {_esc(evidence_manifest.get('dataset_fingerprint', ''))}</p>
+                <p style="font-family:monospace;font-size:0.72rem;margin-top:0.4rem">Rules: {_esc(evidence_manifest.get('rule_pack_fingerprint', ''))}</p>
+                <p style="font-family:monospace;font-size:0.72rem;margin-top:0.4rem">Manifest: {_esc((evidence_manifest.get('integrity', {}) or {}).get('canonical_sha256', ''))}</p>
+                <p style="color:#8b949e;margin-top:0.4rem">Seal: {'HMAC-SHA256 signed' if (evidence_manifest.get('integrity', {}) or {}).get('signed') else 'canonical digest only'}</p>
+            </div>
+        </div>
+        <table>
+            <thead><tr><th>Table</th><th>Rows</th><th>Connector</th><th>SHA-256</th><th>Source</th></tr></thead>
+            <tbody>{artifact_rows or '<tr><td colspan="5">No artifact manifest available.</td></tr>'}</tbody>
+        </table>
+    """
+
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     report_html = f"""<!DOCTYPE html>
@@ -251,6 +359,7 @@ def generate_html_report(
 
         <div class="summary-cards">
             <div class="card"><div class="number">{total}</div><div class="label">Total Findings</div></div>
+            <div class="card"><div class="number" style="color:{'#28a745' if posture_score >= 75 else '#ffc107' if posture_score >= 50 else '#dc3545'}">{posture_score:.1f}</div><div class="label">Posture Score / 100</div></div>
             <div class="card critical"><div class="number">{severity_counts.get('critical', 0)}</div><div class="label">Critical</div></div>
             <div class="card high"><div class="number">{severity_counts.get('high', 0)}</div><div class="label">High</div></div>
             <div class="card medium"><div class="number">{severity_counts.get('medium', 0)}</div><div class="label">Medium</div></div>
@@ -268,10 +377,21 @@ def generate_html_report(
             </div>
         </div>
 
+        <h2>Risk Prioritization</h2>
+        <p style="margin-bottom:1rem;color:#8b949e">
+            Contextual posture: <strong style="color:#c9d1d9">{_esc(risk_summary.get('posture_band', 'n/a'))}</strong>.
+            {risk_summary.get('failed_rules', 0)} of {risk_summary.get('total_rules', 0)} evaluated rules produced findings;
+            {len(attack_paths)} correlated attack path(s) were identified.
+        </p>
+        {attack_path_section}
+
+        <h2>Evidence Lineage and Authorization Graph</h2>
+        {evidence_section}
+
         <h2>Findings Summary</h2>
         <table>
             <thead>
-                <tr><th>Severity</th><th>Rule ID</th><th>Title</th><th>Category</th><th>Count</th><th>Remediation</th></tr>
+                <tr><th>Severity</th><th>Rule ID</th><th>Title</th><th>Category</th><th>Count</th><th>Risk</th><th>Remediation</th></tr>
             </thead>
             <tbody>{findings_rows}</tbody>
         </table>
@@ -283,7 +403,7 @@ def generate_html_report(
         {compliance_sections}
 
         <div class="footer">
-            <p>Generated by SAP Security Posture Analyzer v1.0.0 &nbsp;|&nbsp; Findings schema v1.0</p>
+            <p>Generated by SAP Security Posture Analyzer v{__version__} &nbsp;|&nbsp; Findings schema v2.0</p>
         </div>
     </div>
 </body>

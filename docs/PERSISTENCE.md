@@ -1,7 +1,7 @@
 # Persistence & Scan Schema — SAP Security Posture Analyzer
 
-**Status:** v1 design lock
-**Owner:** Karthik
+**Status:** v2.1 current contract
+**Owner:** Project maintainers
 **Purpose:** Defines how scans and findings are persisted. Introduces the `Scan` object as a first-class entity (separate from Finding), specifies the SQLite table layout, indexing strategy, and the migration policy that lets the schema evolve without losing historical data.
 
 ---

@@ -16,6 +16,7 @@ def _utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 from sap_security_analyzer.model.enums import LifecycleState, Relevance, Severity
+from sap_security_analyzer.model.lineage import EvidenceLineage
 
 
 # --- Immutable sub-objects ---
@@ -42,6 +43,7 @@ class Evidence:
     source_tables: tuple[str, ...]
     facts: dict[str, Any]
     snapshot_ts: datetime
+    lineage: EvidenceLineage = field(default_factory=EvidenceLineage)
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,18 @@ class Compliance:
     controls: tuple[ComplianceControl, ...] = ()
 
 
+
+
+@dataclass(frozen=True)
+class RiskAssessment:
+    """Operational prioritization derived from severity and finding context."""
+    score: float = 0.0
+    priority: str = "P4"
+    band: str = "informational"
+    confidence: float = 0.0
+    factors: tuple[str, ...] = ()
+
+
 @dataclass(frozen=True)
 class Provenance:
     """How the finding came into being — for reproducibility."""
@@ -100,10 +114,18 @@ class LifecycleNote:
 class Lifecycle:
     """Mutable lifecycle state of a finding."""
     state: LifecycleState = LifecycleState.OPEN
-    state_updated_at: datetime = field(default_factory=datetime.utcnow)
+    state_updated_at: datetime = field(default_factory=_utcnow)
     state_updated_by: str = ""
     notes: list[LifecycleNote] = field(default_factory=list)
     due_date: datetime | None = None
+    owner: str = ""
+    ticket_reference: str = ""
+    mitigation: str = ""
+    exception_justification: str = ""
+    exception_expires_at: datetime | None = None
+    approved_by: str = ""
+    resolution_verified_at: datetime | None = None
+    resolution_verified_by: str = ""
 
 
 # --- The Finding itself ---
@@ -141,6 +163,9 @@ class Finding:
 
     # Compliance (immutable)
     compliance: Compliance = field(default_factory=Compliance)
+
+    # Contextual risk (derived, explainable)
+    risk: RiskAssessment = field(default_factory=RiskAssessment)
 
     # Lifecycle (mutable)
     lifecycle: Lifecycle = field(default_factory=Lifecycle)
@@ -189,6 +214,7 @@ class Finding:
                 "source_tables": list(self.evidence.source_tables),
                 "facts": self.evidence.facts,
                 "snapshot_ts": self.evidence.snapshot_ts.isoformat(),
+                "lineage": self.evidence.lineage.to_dict(),
             },
             "remediation": {
                 "summary": self.remediation.summary,
@@ -210,6 +236,13 @@ class Finding:
                     for c in self.compliance.controls
                 ],
             },
+            "risk": {
+                "score": self.risk.score,
+                "priority": self.risk.priority,
+                "band": self.risk.band,
+                "confidence": self.risk.confidence,
+                "factors": list(self.risk.factors),
+            },
             "lifecycle": {
                 "state": self.lifecycle.state.value,
                 "state_updated_at": self.lifecycle.state_updated_at.isoformat(),
@@ -219,6 +252,14 @@ class Finding:
                     for n in self.lifecycle.notes
                 ],
                 "due_date": self.lifecycle.due_date.isoformat() if self.lifecycle.due_date else None,
+                "owner": self.lifecycle.owner,
+                "ticket_reference": self.lifecycle.ticket_reference,
+                "mitigation": self.lifecycle.mitigation,
+                "exception_justification": self.lifecycle.exception_justification,
+                "exception_expires_at": self.lifecycle.exception_expires_at.isoformat() if self.lifecycle.exception_expires_at else None,
+                "approved_by": self.lifecycle.approved_by,
+                "resolution_verified_at": self.lifecycle.resolution_verified_at.isoformat() if self.lifecycle.resolution_verified_at else None,
+                "resolution_verified_by": self.lifecycle.resolution_verified_by,
             },
             "provenance": {
                 "scan_id": self.provenance.scan_id,
@@ -237,6 +278,7 @@ class Finding:
         evidence_data = data.get("evidence", {})
         remediation_data = data.get("remediation", {})
         compliance_data = data.get("compliance", {})
+        risk_data = data.get("risk", {})
         lifecycle_data = data.get("lifecycle", {})
         provenance_data = data.get("provenance", {})
 
@@ -264,6 +306,7 @@ class Finding:
                 facts=evidence_data.get("facts", {}),
                 snapshot_ts=datetime.fromisoformat(evidence_data["snapshot_ts"])
                 if "snapshot_ts" in evidence_data else _utcnow(),
+                lineage=EvidenceLineage.from_dict(evidence_data.get("lineage")),
             ),
             remediation=Remediation(
                 summary=remediation_data.get("summary", ""),
@@ -285,6 +328,13 @@ class Finding:
                     for c in compliance_data.get("controls", [])
                 ),
             ),
+            risk=RiskAssessment(
+                score=float(risk_data.get("score", 0.0)),
+                priority=risk_data.get("priority", "P4"),
+                band=risk_data.get("band", "informational"),
+                confidence=float(risk_data.get("confidence", 0.0)),
+                factors=tuple(risk_data.get("factors", [])),
+            ),
             lifecycle=Lifecycle(
                 state=LifecycleState(lifecycle_data.get("state", "open")),
                 state_updated_at=datetime.fromisoformat(lifecycle_data["state_updated_at"])
@@ -300,6 +350,16 @@ class Finding:
                 ],
                 due_date=datetime.fromisoformat(lifecycle_data["due_date"])
                 if lifecycle_data.get("due_date") else None,
+                owner=lifecycle_data.get("owner", ""),
+                ticket_reference=lifecycle_data.get("ticket_reference", ""),
+                mitigation=lifecycle_data.get("mitigation", ""),
+                exception_justification=lifecycle_data.get("exception_justification", ""),
+                exception_expires_at=datetime.fromisoformat(lifecycle_data["exception_expires_at"])
+                if lifecycle_data.get("exception_expires_at") else None,
+                approved_by=lifecycle_data.get("approved_by", ""),
+                resolution_verified_at=datetime.fromisoformat(lifecycle_data["resolution_verified_at"])
+                if lifecycle_data.get("resolution_verified_at") else None,
+                resolution_verified_by=lifecycle_data.get("resolution_verified_by", ""),
             ),
             provenance=Provenance(
                 scan_id=provenance_data.get("scan_id", ""),

@@ -609,8 +609,31 @@ function renderExecSummary() {
   const container = document.getElementById('exec-summary');
   container.innerHTML = '';
 
+  const summary = scanResult.scan.findings_summary || {};
+  const risk = summary.risk || {};
+  const attackPaths = summary.attack_paths || [];
   const criticalGroups = scanResult.groups.filter(g => g.severity === 'critical');
   const highGroups = scanResult.groups.filter(g => g.severity === 'high');
+
+  if (risk.posture_score != null) {
+    const score = Number(risk.posture_score);
+    const cls = score < 50 ? 'alert-critical' : (score < 75 ? 'alert-high' : 'alert-success');
+    const p0 = (risk.priority_counts && risk.priority_counts.P0) || 0;
+    const p1 = (risk.priority_counts && risk.priority_counts.P1) || 0;
+    container.innerHTML += `<div class="alert-card ${cls}">
+      <strong>Risk-based posture score: ${score.toFixed(1)}/100 — ${escapeHtml(risk.posture_band || '')}</strong>
+      <p class="mt-1 text-sm">${risk.failed_rules || 0} of ${risk.total_rules || 0} rules failed; ${p0} P0 and ${p1} P1 findings require prioritized remediation.</p>
+    </div>`;
+  }
+
+  if (attackPaths.length > 0) {
+    let html = `<div class="alert-card alert-critical"><strong>${attackPaths.length} correlated attack path(s) detected:</strong><ul class="mt-2 ml-4 list-disc space-y-1">`;
+    attackPaths.slice(0, 5).forEach(path => {
+      html += `<li><strong>[${escapeHtml(path.priority)}] ${escapeHtml(path.user_id)}</strong> — ${escapeHtml(path.title)} (risk ${Number(path.score).toFixed(1)})</li>`;
+    });
+    html += '</ul></div>';
+    container.innerHTML += html;
+  }
 
   if (criticalGroups.length > 0) {
     let html = '<div class="alert-card alert-critical"><strong>Critical issues requiring immediate attention:</strong><ul class="mt-2 ml-4 list-disc space-y-1">';
@@ -682,6 +705,10 @@ function renderGroupCards(containerId, groups) {
     card.className = 'group-card';
 
     const catLabel = labels[g.category] || g.category;
+    const maxRisk = Math.max(...(g.findings || []).map(f => Number((f.risk || {}).score || 0)), 0);
+    const priorities = (g.findings || []).map(f => (f.risk || {}).priority).filter(Boolean);
+    const priorityOrder = {P0: 4, P1: 3, P2: 2, P3: 1, P4: 0};
+    const topPriority = priorities.sort((a, b) => (priorityOrder[b] || 0) - (priorityOrder[a] || 0))[0] || 'P4';
 
     card.innerHTML = `
       <div class="group-card-header" onclick="toggleGroup(this)">
@@ -689,6 +716,7 @@ function renderGroupCards(containerId, groups) {
         <span class="badge badge-${g.severity}">${g.severity.toUpperCase()}</span>
         <strong class="text-sm flex-1">${escapeHtml(g.rule_id)} &mdash; ${escapeHtml(g.rule_title)}</strong>
         <span class="text-xs text-text-muted">${g.total_count} findings</span>
+        <span class="badge badge-table text-xs">${topPriority} / ${maxRisk.toFixed(1)}</span>
         <span class="badge badge-table text-xs">${catLabel}</span>
       </div>
       <div class="group-card-body">
@@ -717,7 +745,7 @@ function buildFindingsTable(findings) {
   const factKeys = Array.from(factKeySet).slice(0, 4);
 
   let html = '<table class="data-table"><thead><tr>';
-  html += '<th>Entity</th><th>Type</th>';
+  html += '<th>Entity</th><th>Type</th><th>Risk</th>';
   factKeys.forEach(k => {
     html += `<th>${escapeHtml(k.replace(/_/g, ' '))}</th>`;
   });
@@ -728,6 +756,8 @@ function buildFindingsTable(findings) {
     html += '<tr>';
     html += `<td>${escapeHtml(f.entity_id)}</td>`;
     html += `<td>${escapeHtml(f.entity_type)}</td>`;
+    const risk = f.risk || {};
+    html += `<td><strong>${escapeHtml(risk.priority || 'P4')}</strong> / ${Number(risk.score || 0).toFixed(1)}</td>`;
     factKeys.forEach(k => {
       const val = f.facts ? f.facts[k] : '';
       html += `<td>${escapeHtml(String(val != null ? val : ''))}</td>`;

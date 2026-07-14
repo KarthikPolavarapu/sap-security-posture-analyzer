@@ -1,0 +1,52 @@
+id: BEH-001
+version: 1.0.0
+enabled: true
+title: "Repeated failed logins followed by success"
+description: "A burst of failed SAP login attempts was followed by a successful authentication, which can indicate password guessing, credential stuffing, or a compromised password."
+severity: critical
+severity_score: 95
+category: behavioral_security
+subcategory: suspicious_authentication
+applies_to: security_event
+required_tables: [SAL_EVENTS]
+params:
+  failure_threshold: 5
+detection:
+  type: plugin
+  module: sap_security_analyzer.analyzers.detectors.behavioral_detectors
+  class: FailedLoginThenSuccessDetector
+  config:
+    failure_threshold: 5
+    window_minutes: 15
+finding_template:
+  title: "{failed_attempts} failed logins followed by success for {user_id}"
+  evidence_fields: [event_id, timestamp, user_id, source_ip, event_type, outcome]
+remediation:
+  summary: "Contain {user_id}, validate the successful login, and investigate the source address {source_ip}."
+  steps:
+    - "Lock or step-up authenticate the affected identity"
+    - "Review SAP Security Audit Log events and source IP activity"
+    - "Rotate credentials and revoke active sessions when compromise is suspected"
+  estimated_effort: medium
+compliance:
+  - framework: NIST_CSF_2.0
+    control_id: DE.AE-02
+    relevance: primary
+  - framework: ISO_27001_2022
+    control_id: A.8.16
+    relevance: primary
+  - framework: SOX_ITGC
+    control_id: ITGC-AC-07
+    relevance: supporting
+  - framework: COBIT_2019
+    control_id: DSS05.07
+    relevance: primary
+tags: [security_audit_log, credential_attack, account_compromise]
+
+# Rule-pack engineering metadata
+data_sources: [SAL_EVENTS]
+minimum_sap_release: "ECC 6.0 EHP8 / S/4HANA 1909"
+confidence: 0.85
+false_positive_guidance: "Validate approved emergency access, documented compensating controls, and time-bound business exceptions before closure."
+owner: "sap-security-content"
+deprecated: false

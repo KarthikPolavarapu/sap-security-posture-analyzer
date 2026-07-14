@@ -222,6 +222,18 @@ class BaseAnalyzer:
                 source_tables=rule.required_tables,
                 facts=entity_attrs,
                 snapshot_ts=scan_context.snapshot_ts,
+                lineage=data_store.lineage_for_tables(
+                    rule.required_tables,
+                    dataset_fingerprint=scan_context.input_fingerprint,
+                    rule_pack_fingerprint=scan_context.rule_pack_fingerprint,
+                    record_refs=(
+                        f"{rule.applies_to}:{entity_id}",
+                        *tuple(
+                            f"{table}:{rule.applies_to}={entity_id}"
+                            for table in rule.required_tables
+                        ),
+                    ),
+                ),
             ),
             remediation=Remediation(
                 summary=remediation_summary,
@@ -240,7 +252,7 @@ class BaseAnalyzer:
                 analyzer_version=self.version,
                 created_at=now,
                 input_fingerprint=scan_context.input_fingerprint,
-                schema_version="1.0",
+                schema_version="2.0",
             ),
         )
 

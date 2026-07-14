@@ -12,3 +12,7 @@ data/report.html
 data/exports/
 .DS_Store
 .env
+*.db
+*.db-*
+reports/
+artifacts/
